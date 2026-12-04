@@ -3,6 +3,7 @@
 
 import argparse
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -21,6 +22,36 @@ def exec_arg(path):
     return '"' + encoded.replace("\\", "\\\\").replace("%", "%%") + '"'
 
 
+def update_dash(desktop_id, remove=False):
+    if not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
+        return
+    try:
+        from gi.repository import Gio
+    except ImportError:
+        print("Dash pinning unavailable (Python Gio bindings missing).", file=sys.stderr)
+        return
+    source = Gio.SettingsSchemaSource.get_default()
+    schema = source.lookup("org.gnome.shell", True) if source else None
+    if not schema or not schema.has_key("favorite-apps"):
+        return
+    settings = Gio.Settings.new_full(schema, None, None)
+    favorites = settings.get_strv("favorite-apps")
+    legacy = "codex-adaptive-effort.desktop"
+    updated = []
+    for item in favorites:
+        if item == legacy:
+            item = desktop_id
+        if item != desktop_id or item not in updated:
+            updated.append(item)
+    if not remove and desktop_id not in updated:
+        updated.append(desktop_id)
+    if updated != favorites:
+        if settings.set_strv("favorite-apps", updated):
+            Gio.Settings.sync()
+        else:
+            print("GNOME could not update Dash favorites.", file=sys.stderr)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--remove", action="store_true", help="remove this menu entry")
@@ -28,34 +59,33 @@ def main():
     data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
     if not data_home.is_absolute():
         data_home = Path.home() / ".local/share"
-    target = data_home / "applications/codex-adaptive-effort.desktop"
+    target = data_home / "applications/chatgpt.desktop"
+    legacy = target.with_name("codex-adaptive-effort.desktop")
     exists = target.exists()
-    if target.is_symlink() or (exists and MARKER not in target.read_text().splitlines()):
-        raise ValueError(f"A different launcher already uses {target}.")
-
+    if target.is_symlink():
+        raise ValueError(f"Cannot edit symlink {target}")
+    stock = Path("/usr/share/applications/chatgpt.desktop")
+    entry = (target if exists else stock).read_text()
+    # Only edit the primary action. Other desktop actions may have their own Exec.
+    header, separator, actions = entry.partition("\n[Desktop Action ")
+    original_key = "X-Codex-Adaptive-Original-Exec="
+    saved = re.search("^" + original_key + "(.*)$", header, re.M)
+    command = re.search(r"^Exec=(.+)$", header, re.M)
+    if not command:
+        raise ValueError(f"Missing Exec in {target}")
+    launch = Path(__file__).resolve().with_name("launch")
     if args.remove:
-        if exists:
-            target.unlink()
-        print(f"Removed menu entry: {target}" if exists else "Menu entry already absent.")
-        return
-
-    mod_dir = Path(__file__).resolve().parent
-    launch = mod_dir / "launch"
-    if not os.access(launch, os.X_OK):
-        raise ValueError(f"Missing executable: {launch}")
-    entry = "\n".join((
-        "[Desktop Entry]",
-        "Type=Application",
-        "Name=Codex Adaptive Effort",
-        "Comment=Start Codex Desktop with automatic per-prompt reasoning effort",
-        "Icon=chatgpt",
-        "Exec=/bin/sh " + exec_arg(str(launch)) + " %U",
-        "Terminal=false",
-        "StartupNotify=true",
-        "Categories=Development;",
-        MARKER,
-        "",
-    ))
+        if saved:
+            header = header[:command.start(1)] + saved[1] + header[command.end(1):]
+            header = re.sub("^" + original_key + r".*\n", "", header, flags=re.M)
+    else:
+        if not os.access(launch, os.X_OK):
+            raise ValueError(f"Missing executable: {launch}")
+        original = command[1]
+        header = header[:command.start(1)] + "/bin/sh " + exec_arg(str(launch)) + " %U" + header[command.end(1):]
+        if not saved:
+            header = header.rstrip("\n") + "\n" + original_key + original + "\n"
+    entry = header + separator + actions
     target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     staged = tempfile.NamedTemporaryFile(dir=target.parent, delete=False)
     stage = Path(staged.name)
@@ -69,8 +99,10 @@ def main():
             os.link(stage, target)
     finally:
         stage.unlink(missing_ok=True)
-    print(f"Installed menu entry: {target}")
-    print("Quit the running desktop app, then open Codex Adaptive Effort.")
+    if legacy.is_file() and MARKER in legacy.read_text().splitlines():
+        legacy.unlink()
+    update_dash(target.name, remove=args.remove)
+    print("Restored ChatGPT launcher." if args.remove else "Installed adaptive launcher as ChatGPT.")
 
 
 if __name__ == "__main__":

@@ -61,7 +61,7 @@ windows easy to spot. Installing auto-effort installs it too. To remove only the
 
 ## Codex Desktop quick start
 
-The latest verified Linux desktop build is **26.1123.101703**, with bundled Codex CLI **0.173.0-alpha.4.1**. The launcher checks your installed pair against the [supported builds](codex/desktop-builds.json).
+The latest verified Linux desktop build is **26.1201.41126**, with bundled Codex CLI **0.174.0-alpha.17**. The launcher checks your installed pair against the [supported builds](codex/desktop-builds.json).
 
 ```sh
 git clone https://github.com/MECMwithShawn/auto-effort.git
@@ -70,7 +70,7 @@ cd auto-effort/codex
 ./install-launcher
 ```
 
-Fully quit the desktop app and open **Codex Adaptive Effort** from your Applications menu. The green **⬢ CODEX ⬢** banner appears above the Work composer. Send `Define a mutex.` to see **Auto effort: low** beneath the input.
+Fully quit the desktop app and open **ChatGPT** from your Applications menu. The green **⬢ CODEX ⬢** banner appears above the Work composer. Send `Define a mutex.` to see **Auto effort: low** beneath the input.
 
 ![A green CODEX banner above the Work input and Auto effort: low beneath it](codex/screenshot.png)
 

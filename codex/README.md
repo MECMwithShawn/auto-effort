@@ -24,8 +24,10 @@ cd auto-effort/codex
 ## Start using it
 
 1. Save any active work and **quit the desktop app completely**. Closing a window can leave the app running.
-2. Open **Codex Adaptive Effort** from the Applications menu. A green **⬢ CODEX ⬢** banner appears above the input in new and existing Work chats, including before the first prompt.
+2. Open **ChatGPT** from the Applications menu. A green **⬢ CODEX ⬢** banner appears above the input in new and existing Work chats, including before the first prompt.
 3. Send prompts normally. After a directly submitted turn is accepted, **Auto effort: low** (or the selected level) appears below the composer. It shows the last confirmed direct submission or applied steer for that chat. A queued submission alone does not refresh the label. The native picker can still show the manual preference.
+
+On GNOME, the installer also pins the launcher to Dash favorites when Python Gio bindings are available. Installation reuses the ChatGPT icon and migrates the old adaptive pin.
 
 The Applications entry points to this directory. If you move the mod, run `./install-launcher` in its new location. You can also run `./launch` directly.
 
@@ -58,15 +60,18 @@ The model catalog determines the maximum. On models offering **Ultra**, selectin
 
 | Linux desktop package (amd64) | Bundled Codex CLI |
 | --- | --- |
+| `26.1201.41126` | `0.174.0-alpha.17` |
 | `26.1123.101703` | `0.173.0-alpha.4.1` |
 | `26.1123.92249` | `0.173.0-alpha.4.1` |
 | `26.1120.50957` | `0.171.0-alpha.13.2` |
 
 Run `./launch --check` to see the versions installed on disk and whether this checkout supports them. It exits with status 0 for a supported pair and 1 for an unsupported pair. The launcher reads the same [build manifest](desktop-builds.json) at startup. An unrecognized package or CLI opens the standard desktop.
 
-On each listed build, an isolated desktop started the relay and connected to its bundled app server. With the input effort fixed at medium, a local test service received five model requests with low, medium, high, extra high and low effort. The standard desktop control sent medium for all five. Separate tests exercised collaboration mode, failed-turn continuation, active-turn steering and the native queue.
+On `26.1201.41126`, an isolated desktop launched the relay and bundled app server. With the submitted effort fixed at medium, the bundled CLI sent low effort for “Define a mutex.” and high effort for “Trace a memory leak in the image worker.” to a local test service. The per-chat status file matched each request.
 
-The two `26.1123` builds ship the composer in a separate `webview.asar`. The launcher prepares private copies of both archives in the user cache. Renderer tests on all three builds verified that each composer variant's label changed from low to high when its chat's status changed.
+On the three November builds, an isolated desktop started the relay and connected to its bundled app server. With the input effort fixed at medium, a local test service received five model requests with low, medium, high, extra high and low effort. The standard desktop control sent medium for all five. Separate tests exercised collaboration mode, failed-turn continuation, active-turn steering and the native queue.
+
+The `26.1201` and `26.1123` builds ship the composer in a separate `webview.asar`. The launcher prepares private copies of both archives in the user cache. Renderer tests on the November builds verified that each composer variant's label changed from low to high when its chat's status changed.
 
 ## Test in a chat
 
@@ -84,15 +89,15 @@ To run the regression tests from this directory, use `/usr/lib/chatgpt/resources
 
 ## Update
 
-Run `git pull --ff-only` from your clone and `./launch --check` from the `codex` directory. Once it reports **supported**, fully quit Codex and reopen **Codex Adaptive Effort** to load the updated launcher.
+Run `git pull --ff-only` from your clone and `./launch --check` from the `codex` directory. Once it reports **supported**, fully quit Codex and reopen **ChatGPT** to load the updated launcher.
 
 When adding support for a desktop update, verify the build with its bundled CLI. Check that the desktop starts the relay, that simple and complex prompts send different effort levels, and that the composer displays the accepted effort. Record the verified pair in [desktop-builds.json](desktop-builds.json) and the table above.
 
 ## Switch back or remove
 
-Fully quit the adaptive instance and reopen the regular **ChatGPT** launcher to resume manual control. Codex may remember the most recently applied effort for an existing chat. You can change it in the regular composer.
+To resume manual control, restore the launcher with the command below and restart ChatGPT. Codex may remember the most recently applied effort for an existing chat. You can change it in the regular composer.
 
-To remove the Applications entry, run this command from the mod directory.
+To restore the original ChatGPT launch command, run this command from the mod directory.
 
 ```sh
 ./install-launcher --remove

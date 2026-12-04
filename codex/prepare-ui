@@ -31,6 +31,12 @@ SPLIT_COMPOSERS = (
     (('391101.d2bc569191.js', '391101.d4e33ef0b4.js'), 'tt=tr[274]', 'tt', 'tp', 'tj', 'd', 'a'),
 )
 
+DECEMBER_COMPOSERS = (
+    (('333642.395beee6e5.js',), 'tt=tn[286]', 'tt', 'eK', 'nJ', 'l', 'r'),
+    (('975996.fc2a13188e.js',), 'tt=tn[286]', 'tt', 'eK', 'nZ', 's', 'o'),
+    (('310179.240295a81c.js',), 'tl=td[285]', 'tl', 'ty', 'tk', 'd', 'a'),
+)
+
 
 def decorate_composer(text, name, recipe):
     cache_expr, root, following, thread, react, jsx = recipe
@@ -134,7 +140,9 @@ def prepare():
                     (target/item.name).symlink_to(item)
             if webview in archives:
                 patch_archive(app, target/app.name, main=True)
-                patch_archive(webview, target/webview.name, composers=SPLIT_COMPOSERS)
+                version = json.loads((resources/'linux-package-metadata.json').read_bytes())['version']
+                composers = DECEMBER_COMPOSERS if version == '26.1201.41126' else SPLIT_COMPOSERS
+                patch_archive(webview, target/webview.name, composers=composers)
             else:
                 patch_archive(app, target/app.name, main=True, composers=COMBINED_COMPOSERS)
             try:
