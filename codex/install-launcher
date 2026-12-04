@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Add or remove the separate adaptive launcher in the Linux Applications menu."""
+
+import argparse
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+
+MARKER = "X-Codex-Adaptive-Effort-Launcher=true"
+
+
+def exec_arg(path):
+    # Encode one quoted Exec argument, then escape it as a desktop-entry string.
+    if any(ord(char) < 32 or ord(char) == 127 for char in path):
+        raise ValueError("The launcher directory name contains a control character.")
+    encoded = "".join(
+        "\\" + char if char in ('"', "\x60", "$", "\\") else char for char in path
+    )
+    return '"' + encoded.replace("\\", "\\\\").replace("%", "%%") + '"'
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--remove", action="store_true", help="remove this menu entry")
+    args = parser.parse_args()
+    data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    if not data_home.is_absolute():
+        data_home = Path.home() / ".local/share"
+    target = data_home / "applications/codex-adaptive-effort.desktop"
+    exists = target.exists()
+    if target.is_symlink() or (exists and MARKER not in target.read_text().splitlines()):
+        raise ValueError(f"A different launcher already uses {target}.")
+
+    if args.remove:
+        if exists:
+            target.unlink()
+        print(f"Removed menu entry: {target}" if exists else "Menu entry already absent.")
+        return
+
+    mod_dir = Path(__file__).resolve().parent
+    launch = mod_dir / "launch"
+    if not os.access(launch, os.X_OK):
+        raise ValueError(f"Missing executable: {launch}")
+    entry = "\n".join((
+        "[Desktop Entry]",
+        "Type=Application",
+        "Name=Codex Adaptive Effort",
+        "Comment=Start Codex Desktop with automatic per-prompt reasoning effort",
+        "Icon=chatgpt",
+        "Exec=/bin/sh " + exec_arg(str(launch)) + " %U",
+        "Terminal=false",
+        "StartupNotify=true",
+        "Categories=Development;",
+        MARKER,
+        "",
+    ))
+    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    staged = tempfile.NamedTemporaryFile(dir=target.parent, delete=False)
+    stage = Path(staged.name)
+    try:
+        with staged:
+            staged.write(entry.encode("utf-8"))
+            os.fchmod(staged.fileno(), 0o644)
+        if exists:
+            stage.replace(target)
+        else:
+            os.link(stage, target)
+    finally:
+        stage.unlink(missing_ok=True)
+    print(f"Installed menu entry: {target}")
+    print("Quit the running desktop app, then open Codex Adaptive Effort.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError) as error:
+        sys.exit(str(error))

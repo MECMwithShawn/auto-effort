@@ -1,0 +1,45 @@
+#!/bin/sh
+# Start the installed Linux desktop app with the adaptive app-server executable.
+set -eu
+
+mod_dir=$(/usr/bin/dirname "$(/usr/bin/readlink -f -- "$0")")
+desktop=/usr/bin/chatgpt
+if [ ! -x "$desktop" ] || [ ! -x /usr/lib/chatgpt/resources/codex ] ||
+   [ ! -x /usr/lib/chatgpt/resources/node ]; then
+    echo "This launcher requires the ChatGPT/Codex Linux package in /usr/lib/chatgpt." >&2
+    exit 1
+fi
+if [ ! -x "$mod_dir/cli" ]; then
+    echo "The mod requires an executable cli alongside launch." >&2
+    exit 1
+fi
+for source_file in desktop-builds.json desktop-runtime.cjs relay.cjs router.cjs policy.cjs queue.cjs build-command.cjs; do
+    if [ ! -r "$mod_dir/$source_file" ]; then
+        echo "The mod directory is missing $source_file." >&2
+        exit 1
+    fi
+done
+if [ "$#" -eq 1 ] && [ "$1" = --check ]; then
+    exec /usr/lib/chatgpt/resources/node "$mod_dir/desktop-runtime.cjs" --check
+fi
+if ! compatibility=$(/usr/lib/chatgpt/resources/node "$mod_dir/desktop-runtime.cjs" --check); then
+    printf '%s\n' "$compatibility" "Starting the standard desktop. Update Auto Effort for this build." >&2
+    if [ -x /usr/bin/notify-send ]; then
+        /usr/bin/notify-send --app-name="Codex Adaptive Effort" "Opening standard Codex Desktop" \
+            "$compatibility. Update Auto Effort for this build." >/dev/null 2>&1 &
+    fi
+    exec "$desktop" "$@"
+fi
+
+export CODEX_CLI_PATH="$mod_dir/cli"
+export CODEX_ADAPTIVE_DESKTOP_LAUNCH=1
+case ":${PATH:-}:" in
+    *":$mod_dir:"*) export CODEX_ADAPTIVE_KEEP_MOD_PATH=1 ;;
+    *) unset CODEX_ADAPTIVE_KEEP_MOD_PATH ;;
+esac
+if ui_desktop=$("$mod_dir/prepare-ui"); then
+    export CODEX_ADAPTIVE_STATUS_DIR="${XDG_RUNTIME_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}}/codex-adaptive-status"
+    mkdir -p -m 700 "$CODEX_ADAPTIVE_STATUS_DIR"
+    exec "$ui_desktop" "$@"
+fi
+exec "$desktop" "$@"

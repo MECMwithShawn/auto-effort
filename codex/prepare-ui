@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Assemble a private desktop with the Codex composer banner and per-thread effort label."""
+import hashlib
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+DESKTOP = Path('/usr/lib/chatgpt')
+ASSETS = ('composer-label.js', 'composer-banner.js', 'ui-main.cjs', 'ui-preload.cjs')
+MAIN_PATCHES = {
+    '.vite/build/early-bootstrap.js': 'ui-main.cjs',
+    '.vite/build/preload.js': 'ui-preload.cjs',
+    '.vite/build/sandbox-preload.js': 'ui-preload.cjs',
+}
+# Each build has two Work adapters and one Orbit messaging composer. Each row
+# identifies the compiled return and its thread ID, React and JSX bindings.
+COMBINED_COMPOSERS = (
+    (('914060.1e5b8f6646.js',), 'e4=e6[272]', 'e4', 'eq', 'nH', 's', 'l'),
+    (('76344.88a5c21495.js',), 'e6=e7[272]', 'e6', 'eH', 'nW', 'l', 'o'),
+    (('839938.c625c38937.js',), 'tr=to[274]', 'tr', 'tc', 'tA', 'd', 'a'),
+)
+SPLIT_COMPOSERS = (
+    (('333642.0de7ba4b7a.js',), 'e7=e6[274]', 'e7', 'eH', 'nG', 'l', 'o'),
+    (('581645.1df6916461.js',), 'e8=e6[274]', 'e8', 'eQ', 'nq', 's', 'r'),
+    (('391101.d2bc569191.js', '391101.d4e33ef0b4.js'), 'tt=tr[274]', 'tt', 'tp', 'tj', 'd', 'a'),
+)
+
+
+def decorate_composer(text, name, recipe):
+    cache_expr, root, following, thread, react, jsx = recipe
+    anchor = cache_expr + ',' + root + '}function ' + following + '('
+    if text.count(anchor) != 1:
+        raise ValueError('Unexpected composer in ' + name)
+    # Put the banner inside the editor's own layout so it inherits its width
+    # on the home screen, in chats and in narrow panes.
+    root_children = r'"data-codex-composer-root":"",(?:"data-composer-placement":([\w$]+),)?children:\['
+    roots = list(re.finditer(root_children, text))
+    if len(roots) != 1:
+        raise ValueError('Expected one composer root in ' + name)
+    root_match = roots[0]
+    code = (HERE/'composer-label.js').read_text()
+    # Orbit's messaging composer has no Work placement.
+    if placement := root_match[1]:
+        banner = f'(0,{jsx}.jsx)(AdaptiveEffortBanner,{{placement:{placement}}}),'
+        text = text[:root_match.end()] + banner + text[root_match.end():]
+        code += '\n' + (HERE/'composer-banner.js').read_text()
+    label = f'{thread}&&(0,{jsx}.jsx)(AdaptiveEffortLabel,{{threadId:{thread}}},{thread})'
+    wrapped = f'(0,{jsx}.jsxs)({jsx}.Fragment,{{children:[{root},{label}]}})'
+    code = code.replace('s.use', react+'.use').replace('l.jsx', jsx+'.jsx')
+    return text.replace(anchor, cache_expr + ',' + wrapped + '}' + code + '\nfunction ' + following + '(')
+
+
+def patch_archive(archive, output, main=False, composers=()):
+    with archive.open('rb') as source:
+        _, length, _, size = struct.unpack('<IIII', source.read(16))
+        base = 8 + length
+        header = json.loads(source.read(size))
+        end = archive.stat().st_size - base
+        chunks = []
+        patches = dict(MAIN_PATCHES) if main else {}
+        if composers:
+            directory = header['files']['webview']['files']['assets']['files']['async']['files']
+            for candidates, *recipe in composers:
+                matches = [name for name in candidates if name in directory]
+                if len(matches) != 1:
+                    raise ValueError('Expected one composer asset matching ' + ', '.join(candidates))
+                patches['webview/assets/async/' + matches[0]] = recipe
+
+        for name, patch in patches.items():
+            node = header
+            for part in name.split('/'):
+                node = node['files'][part]
+            source.seek(base + int(node['offset']))
+            text = source.read(node['size']).decode()
+            if isinstance(patch, str):
+                text += '\n' + (HERE/patch).read_text()
+            else:
+                text = decorate_composer(text, name, patch)
+            data = text.encode()
+            block = 4194304
+            node.update(offset=str(end), size=len(data), integrity={
+                'algorithm': 'SHA256', 'hash': hashlib.sha256(data).hexdigest(), 'blockSize': block,
+                'blocks': [hashlib.sha256(data[i:i+block]).hexdigest() for i in range(0, len(data), block)],
+            })
+            chunks.append(data)
+            end += len(data)
+
+        raw = json.dumps(header, separators=(',', ':')).encode()
+        pad = -len(raw) % 4
+        with output.open('wb') as out:
+            out.write(struct.pack('<IIII', 4, len(raw)+pad+8, len(raw)+pad+4, len(raw)))
+            out.write(raw + b'\0'*pad)
+            source.seek(base)
+            shutil.copyfileobj(source, out, 4 << 20)
+            for data in chunks:
+                out.write(data)
+
+
+def prepare():
+    resources = DESKTOP/'resources'
+    subprocess.run([resources/'node', HERE/'desktop-runtime.cjs', '--supports-installed-build'], check=True)
+    app = resources/'app.asar'
+    webview = resources/'webview.asar'
+    archives = (app, webview) if webview.is_file() else (app,)
+    key = hashlib.sha256(Path(__file__).read_bytes())
+    key.update((resources/'linux-package-metadata.json').read_bytes())
+    for archive in archives:
+        stat = archive.stat()
+        key.update(f'{archive.name}:{stat.st_mtime_ns}:{stat.st_size}'.encode())
+    for asset in ASSETS:
+        key.update((HERE/asset).read_bytes())
+
+    cache = Path(os.getenv('XDG_CACHE_HOME') or Path.home()/'.cache')/'codex-adaptive-effort'
+    cache.mkdir(parents=True, exist_ok=True, mode=0o700)
+    dest = cache/key.hexdigest()[:16]
+    if not dest.exists():
+        temp = Path(tempfile.mkdtemp(dir=cache))
+        try:
+            for item in DESKTOP.iterdir():
+                if item.name == 'ChatGPT':
+                    shutil.copy2(item, temp/item.name)
+                elif item.name != 'resources':
+                    (temp/item.name).symlink_to(item)
+            target = temp/'resources'
+            target.mkdir()
+            for item in resources.iterdir():
+                if item not in archives:
+                    (target/item.name).symlink_to(item)
+            if webview in archives:
+                patch_archive(app, target/app.name, main=True)
+                patch_archive(webview, target/webview.name, composers=SPLIT_COMPOSERS)
+            else:
+                patch_archive(app, target/app.name, main=True, composers=COMBINED_COMPOSERS)
+            try:
+                temp.rename(dest)
+            except OSError:
+                if not dest.exists():
+                    raise
+        finally:
+            if temp.exists():
+                shutil.rmtree(temp)
+    return dest/'ChatGPT'
+
+
+if __name__ == '__main__':
+    print(prepare())

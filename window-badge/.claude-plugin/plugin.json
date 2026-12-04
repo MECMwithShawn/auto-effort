@@ -1,0 +1,10 @@
+{
+  "name": "window-badge",
+  "version": "0.1.1",
+  "description": "Paints a coral Claude banner above the prompt so a Claude window is easy to tell apart from other agent windows",
+  "author": { "name": "MECMwithShawn", "url": "https://github.com/MECMwithShawn" },
+  "homepage": "https://github.com/MECMwithShawn/auto-effort/tree/main/window-badge",
+  "repository": "https://github.com/MECMwithShawn/auto-effort",
+  "license": "MIT",
+  "keywords": ["banner", "ui", "window"]
+}
