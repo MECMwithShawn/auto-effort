@@ -15,7 +15,7 @@ The Windows installer pins Codex to the taskbar by default and skips desktop sho
 The Windows launcher targets Store package **26.1201.5006.0** with bundled CLI **0.174.0-alpha.17**. Save your work and fully quit ChatGPT, including its tray icon. Run this from the `codex` directory of the extracted repository as your regular Windows user. It uses Windows PowerShell, the .NET Framework C# compiler and the app's bundled Node runtime.
 
 ```powershell
-powershell.exe -NoProfile -File .\windows\install.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\windows\install.ps1
 ```
 
 1. If the new pin has not appeared, sign out of Windows and sign back in.

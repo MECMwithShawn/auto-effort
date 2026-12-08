@@ -37,6 +37,12 @@ Install Auto Effort for Codex Desktop on this computer from https://github.com/M
 Install the Claude Code Auto Effort plugin and its Window Badge dependency for my user account from https://github.com/MECMwithShawn/auto-effort. Follow the Claude setup guide for my OS, verify the plugins are installed, and tell me how to check Auto Effort in a fresh Claude Code session.
 ```
 
+> [!IMPORTANT]
+> The Claude plugin works in **Claude Code** only: the `claude` terminal program
+> and the **Code** tab of the Claude desktop app. The regular **Chat** tab
+> cannot load plugins, so the banner and effort label never appear there.
+> [Chat vs Code](claude/README.md#chat-vs-code)
+
 ## Why
 
 Both tools run at one fixed reasoning level until you change it. Real work is
@@ -50,10 +56,12 @@ review may benefit from deeper reasoning. Auto Effort picks the level for you.
 Install the supported Codex Desktop build, then fully quit the app. Download and extract the whole repository or clone it. In Windows PowerShell, run this from the repository root as your regular user:
 
 ```powershell
-.\codex\windows\install.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\codex\windows\install.ps1
 ```
 
 The installer adds **Codex** to the current user's taskbar layout and skips desktop shortcuts. Sign out and back in if the pin hasn't appeared. Open the pin to start Codex with Auto Effort in the background. After a prompt is accepted, its effort appears beneath the composer. [Supported Windows build and verification](codex/README.md#install-on-windows)
+
+**Remove:** [uninstall steps](codex/README.md#install-on-windows) are at the end of the Windows guide.
 
 ### Claude Code on Windows
 
@@ -64,6 +72,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\claude\windows\install
 ```
 
 The installer sets up Auto Effort and Window Badge for your user account and pins Claude to the taskbar. Fully quit and reopen Claude. Start a session in the **Code** tab or the Claude Code terminal and run `/auto-effort` to check its status. [Windows setup and checks](claude/README.md#install-on-windows)
+
+**Remove:** run `claude plugin uninstall auto-effort@auto-effort`, then right-click Claude on the taskbar and choose **Unpin from taskbar** if you no longer want the pin. [Details](claude/README.md#remove)
 
 ### Codex CLI on Windows
 
@@ -94,6 +104,8 @@ Fully quit the desktop app and open **ChatGPT** from your Applications menu. The
 
 ![A green CODEX banner above the Work input and Auto effort: low beneath it](codex/screenshot.png)
 
+**Remove:** run `./install-launcher --remove` from `auto-effort/codex`. [Switch back or remove](codex/README.md#switch-back-or-remove)
+
 ### Claude Code on Linux
 
 With the `claude` CLI installed, run these commands in your shell:
@@ -106,6 +118,8 @@ claude plugin install auto-effort@auto-effort
 This installs Auto Effort with its Window Badge dependency. Open a fresh Claude Code session and run `/auto-effort`. Send `What is a mutex?` to see **low** beneath the composer. [Claude Code guide and session controls](claude/README.md#usage)
 
 ![Claude Code effort indicator](claude/screenshot.png)
+
+**Remove:** run `claude plugin uninstall auto-effort@auto-effort`. [Details](claude/README.md#remove)
 
 ## Companion: Window Badge
 
