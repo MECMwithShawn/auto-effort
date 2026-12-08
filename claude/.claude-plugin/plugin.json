@@ -1,0 +1,21 @@
+{
+  "name": "auto-effort",
+  "version": "0.3.0",
+  "description": "Picks the reasoning effort (low, medium or high) for each prompt from how hard the task looks, and raises it after failed attempts",
+  "author": {
+    "name": "MECMwithShawn",
+    "url": "https://github.com/MECMwithShawn"
+  },
+  "homepage": "https://github.com/MECMwithShawn/auto-effort/tree/main/claude",
+  "repository": "https://github.com/MECMwithShawn/auto-effort",
+  "license": "MIT",
+  "keywords": [
+    "effort",
+    "reasoning",
+    "routing",
+    "hooks"
+  ],
+  "dependencies": [
+    "window-badge"
+  ]
+}
