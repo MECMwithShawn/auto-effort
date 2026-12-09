@@ -49,6 +49,39 @@ Both tools run at one fixed reasoning level until you change it. Real work is
 not fixed: a typo should be fast, while a root-cause hunt or architecture
 review may benefit from deeper reasoning. Auto Effort picks the level for you.
 
+## How the Claude plugin works
+
+It is a plugin, not a skill. A skill is a set of instructions Claude chooses to
+follow. A plugin runs inside Claude Code itself and changes each request before
+it is sent, whether or not Claude thinks of it. That matters here because a
+session cannot change its own effort setting; only something at the point where
+the request is built can.
+
+- **Each prompt you type is rated.** A small, fast model (Haiku) rates it
+  `low`, `medium` or `high`. Local keyword rules back that up, and can raise the
+  rating but never lower it.
+- **The request goes out at that level.** The session's own setting is left as
+  it is; the plugin overrides it for that prompt.
+- **Failures count.** Two failed Bash tool calls in a turn start the next prompt
+  one step higher.
+- **You stay in control.** `/auto-effort on` and `/auto-effort off` switch it,
+  `/auto-effort` shows its status, and `/auto-effort log` shows what it chose
+  and why.
+
+Two limits to know:
+
+- **The level is set when a turn starts.** It does not rise partway through a
+  long turn, so a raise after failures applies to your next prompt.
+- **The on-screen label can go missing** in a session that stayed open across an
+  app update. The plugin keeps working; a new session shows the label again.
+
+To check what was really sent, look in the session's `.jsonl` log for
+`api-request` rows: `params.output_config.effort` is the level that went out.
+
+[Routing policy](claude/README.md#default-routing-policy) ·
+[Settings](claude/README.md#configuration) ·
+[Limitations](claude/README.md#limitations)
+
 ## Windows
 
 ### Codex Desktop on Windows
