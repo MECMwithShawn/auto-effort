@@ -60,7 +60,7 @@ On Linux Desktop 26.1204.51411 the launcher sets a process-local CLI override an
 
 Optional desktop notifications and a click-through green CODEX title-bar overlay have separate [installation instructions](linux-extras/README.md). The overlay targets X11 and XWayland Desktop windows. The older Linux pairs listed below retain their existing private UI-copy launcher.
 
-![Linux Desktop title-bar and composer banners with the per-chat effort badge](linux-desktop.png)
+![Linux Desktop composer banner with the Auto effort badge outlined in yellow](linux-desktop.png)
 
 ## How it chooses
 

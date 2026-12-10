@@ -135,7 +135,7 @@ cd auto-effort/codex
 
 Fully quit Desktop and reopen it from your normal Applications shortcut. On the latest tested Linux build, the launcher opens the stock app with a local relay. Send “Define a mutex.” to see **Launcher effort: Low** during the turn. The relay also appends the selected effort to the submitted prompt so it appears in saved chat history. [Setup and optional green banner](codex/README.md#start-using-it-on-linux)
 
-![Linux Desktop title-bar and composer banners with the per-chat effort badge](codex/linux-desktop.png)
+![Linux Desktop composer banner with the Auto effort badge outlined in yellow](codex/linux-desktop.png)
 
 **Remove:** run `./install-launcher --remove` from `auto-effort/codex`. [Switch back or remove](codex/README.md#switch-back-or-remove)
 
