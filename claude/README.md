@@ -23,7 +23,7 @@ request Claude Code sends. It does **not** rewrite your Claude Code settings.
 auto effort: high
 ```
 
-![Claude Code composer with “auto effort: medium (follow-up)” outlined in yellow](screenshot.png)
+![Claude Code composer with the outlined CLAUDE banner and “auto effort: low” highlighted in yellow](screenshot.png)
 
 ## Features
 
