@@ -1,0 +1,19 @@
+{
+  "name": "auto-effort",
+  "owner": {
+    "name": "MECMwithShawn"
+  },
+  "metadata": {
+    "description": "Automatic reasoning effort for Claude Code and Codex"
+  },
+  "plugins": [
+    {
+      "name": "auto-effort",
+      "source": "./claude"
+    },
+    {
+      "name": "window-badge",
+      "source": "./window-badge"
+    }
+  ]
+}

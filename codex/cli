@@ -1,0 +1,59 @@
+#!/bin/sh
+# The desktop uses this executable for the app server and for CLI utilities.
+set -eu
+
+resources=/usr/lib/chatgpt/resources
+stock_cli="$resources/codex"
+self=$(/usr/bin/readlink -f -- "$0")
+mod_dir=$(/usr/bin/dirname "$self")
+if [ "${CODEX_CLI_PATH:-}" = "$self" ]; then
+    unset CODEX_CLI_PATH
+fi
+if [ "${CODEX_APP_RUNTIME_CLI_PATH:-}" = "$self" ]; then
+    export CODEX_APP_RUNTIME_CLI_PATH="$stock_cli"
+fi
+if [ "${CODEX_ADAPTIVE_DESKTOP_LAUNCH:-}" = 1 ] && [ "${CODEX_ADAPTIVE_KEEP_MOD_PATH:-}" != 1 ]; then
+    # The host appends the custom executable directory to the child's PATH.
+    case "${PATH:-}" in
+        *":$mod_dir")
+            PATH=${PATH%":$mod_dir"}
+            case ":$PATH:" in *":$resources:"*) ;; *) PATH="${PATH:+$PATH:}$resources" ;; esac
+            export PATH ;;
+    esac
+fi
+unset CODEX_ADAPTIVE_KEEP_MOD_PATH
+
+is_stdio_server() {
+    # Work on the function's copy of argv so the child receives the original.
+    while true; do
+        case "${1:-}" in
+            app-server) shift; break ;;
+            -c|--config|--enable|--disable) [ "$#" -ge 2 ] || return 1; shift 2 ;;
+            --config=*) shift ;;
+            *) return 1 ;;
+        esac
+    done
+    # Return early for CLI utilities, daemon/socket transports, or new flags
+    # whose argument shape has not been verified on the supported desktop build.
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --stdio|--analytics-default-enabled|--strict-config) shift ;;
+            --listen) [ "${2:-}" = "stdio://" ] || return 1; shift 2 ;;
+            --listen=stdio://) shift ;;
+            -c|--config|--enable|--disable|--startup-client-info|--cloud-skills-snapshot|--code-mode-host)
+                [ "$#" -ge 2 ] || return 1; shift 2 ;;
+            --config=*|--enable=*|--disable=*) shift ;;
+            --mcp-launch-cwd|--plugin-mcp-launch-cwd)
+                [ "$#" -ge 4 ] || return 1; shift 4 ;;
+            *) return 1 ;;
+        esac
+    done
+    return 0
+}
+
+if [ "${CODEX_ADAPTIVE_DESKTOP_LAUNCH:-}" = 1 ] && is_stdio_server "$@"; then
+    unset CODEX_ADAPTIVE_DESKTOP_LAUNCH
+    exec "$resources/node" "$mod_dir/desktop-runtime.cjs" "$stock_cli" "$@"
+fi
+unset CODEX_ADAPTIVE_DESKTOP_LAUNCH
+exec "$stock_cli" "$@"

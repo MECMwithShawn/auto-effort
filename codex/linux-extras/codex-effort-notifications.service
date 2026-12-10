@@ -1,0 +1,9 @@
+[Unit]
+Description=Show per-turn Codex effort notifications
+PartOf=graphical-session.target
+[Service]
+ExecStart=/bin/bash -o pipefail -c '/usr/bin/tail -n 0 -F -- "%t/codex-desktop-auto-effort/turns.jsonl" | /usr/bin/python3 "%h/.local/share/codex-desktop-auto-effort/notify-effort.py"'
+Restart=on-failure
+RestartSec=2
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,58 @@
+"""Find the foreground Desktop composer, using local pixels only."""
+import io,json,os,struct,subprocess,time
+from pathlib import Path
+from PIL import Image,ImageChops,ImageFilter
+
+def screenshot(w):
+    raw=subprocess.check_output([str(Path(__file__).with_name('capture')),w],timeout=3,stderr=subprocess.DEVNULL)
+    return Image.open(io.BytesIO(raw)).convert('RGB')
+
+def bounds(im):
+    # A rounded composer has two long horizontal edges with nearly identical spans.
+    g=im.convert('L'); w,h=g.size
+    diff=ImageChops.difference(g.crop((0,1,w,h)),g.crop((0,0,w,h-1))).point(lambda v:255 if v>=5 else 0)
+    import re
+    spans=[]
+    for y in range(h-2,int(h*.3),-1):
+        for m in re.finditer(b'\xff{180,}',diff.crop((0,y,w,y+1)).tobytes()):
+            l,r=m.span()
+            if 0<l and w*.24<r-l<w*.95:spans.append((l,r,y+1))
+    for l,r,b in spans:
+        for x,z,t in spans:
+            if 58<=b-t<=h*.45 and max(abs(l-x),abs(r-z))<=9 and b<h-3:
+                # Composer toolbar includes the round send/mic button on its right.
+                return l-9,t,r+9,b
+
+def thread_effort(im):
+    header=im.crop((0,35,im.width,92)).resize((im.width*2,114))
+    buf=io.BytesIO(); header.save(buf,'PNG')
+    txt=subprocess.check_output(['tesseract','stdin','stdout','--psm','11'],input=buf.getvalue(),stderr=subprocess.DEVNULL,timeout=3).decode()
+    norm=lambda s:' '.join(s.casefold().replace('l','i').split())
+    names={norm(s) for s in txt.splitlines() if s.strip()}
+    index={}
+    for line in (Path.home()/'.codex/session_index.jsonl').read_text().splitlines():
+        rec=json.loads(line); index[rec['id']]=norm(rec['thread_name'])
+    ids=[k for k,v in index.items() if v in names]
+    if len(ids)==1 and __import__('re').fullmatch('[0-9a-f-]{36}',ids[0]):
+        f=Path(os.environ['XDG_RUNTIME_DIR'])/'codex-desktop-auto-effort'/ids[0]
+        if f.is_file():return f.read_text().strip()
+
+if __name__=='__main__':
+    state=Path(os.environ['XDG_RUNTIME_DIR'])/'codex-composer-layout'
+    while True:
+        value=''
+        try:
+            w=subprocess.check_output(['xdotool','getactivewindow'],text=True,timeout=2).strip()
+            cl=subprocess.check_output(['xprop','-id',w,'WM_CLASS'],text=True,timeout=2)
+            if '"chatgpt"' not in cl.lower():
+                mapped=subprocess.run(['xdotool','search','--onlyvisible','--class','^chatgpt$'],
+                                      capture_output=True,text=True,timeout=2).stdout.split()
+                w=mapped[0] if len(mapped)==1 else ''
+            if w:
+                im=screenshot(w); box=bounds(im)
+                if box:
+                    effort=thread_effort(im) or 'pending'
+                    value=' '.join(map(str,(w,*box,effort)))
+        except (OSError,ValueError,KeyError,subprocess.SubprocessError): pass
+        tmp=state.with_suffix('.tmp'); tmp.write_text(value); tmp.replace(state)
+        time.sleep(1)

@@ -1,0 +1,9 @@
+[Unit]
+Description=Green CODEX title bar for Desktop
+PartOf=graphical-session.target
+[Service]
+ExecStart=%h/.local/share/codex-green-banner/banner
+Restart=on-failure
+RestartSec=3
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,8 @@
+[Unit]
+Description=Locate the foreground Codex composer and match its chat title
+PartOf=graphical-session.target
+[Service]
+ExecStart=/usr/bin/python3 %h/.local/share/codex-green-banner/layout.py
+Restart=on-failure
+[Install]
+WantedBy=graphical-session.target
