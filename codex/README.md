@@ -56,7 +56,7 @@ cd auto-effort/codex
 
 Fully quit Desktop and reopen **ChatGPT** from the Applications menu or its existing pin. Keep the checkout in place because the shortcut points to its launcher.
 
-On Linux Desktop 26.1204.51411 the launcher sets a process-local CLI override and launches the stock app. For direct local prompts it displays a temporary commentary row as the turn starts. Desktop can collapse commentary after completion. The relay appends the selected effort to the outgoing user input, so the model sees the label and the saved prompt retains it when you reopen the chat. The native picker shows the manual preference. Try “Define a mutex.” followed by “Trace a memory leak in the image worker.”
+On Linux Desktop 26.1204.51411 and 26.1209.21633 the launcher sets a process-local CLI override and launches the stock app. For direct local prompts it displays a temporary commentary row as the turn starts. Desktop can collapse commentary after completion. The relay appends the selected effort to the outgoing user input, so the model sees the label and the saved prompt retains it when you reopen the chat. The native picker shows the manual preference. Try “Define a mutex.” followed by “Trace a memory leak in the image worker.”
 
 Optional desktop notifications and a click-through green CODEX title-bar overlay have separate [installation instructions](linux-extras/README.md). The overlay targets X11 and XWayland Desktop windows. The older Linux pairs listed below retain their existing private UI-copy launcher.
 
@@ -89,6 +89,7 @@ The model catalog determines the maximum. On models offering **Ultra**, selectin
 
 | Linux desktop package (amd64) | Bundled Codex CLI |
 | --- | --- |
+| `26.1209.21633` | `0.177.0-alpha.2.1` |
 | `26.1204.51411` | `0.176.0-alpha.10` |
 | `26.1201.41126` | `0.174.0-alpha.17` |
 | `26.1123.101703` | `0.173.0-alpha.4.1` |

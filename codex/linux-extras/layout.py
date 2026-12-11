@@ -34,10 +34,10 @@ def has_composer_toolbar(im, box):
     return bool(re.search(r'full\s*access|default\s*permissions|gpt\s*[-–]?\s*\d', text, re.I))
 
 def thread_effort(im):
-    header=im.crop((0,35,im.width,92)).resize((im.width*2,114))
+    header=im.crop((0,0,im.width,110)).resize((im.width*2,220))
     buf=io.BytesIO(); header.save(buf,'PNG')
     txt=subprocess.check_output(['tesseract','stdin','stdout','--psm','11'],input=buf.getvalue(),stderr=subprocess.DEVNULL,timeout=3).decode()
-    norm=lambda s:' '.join(s.casefold().replace('l','i').split())
+    norm=lambda s:' '.join(__import__('re').findall(r'\w+',s.casefold().replace('l','i')))
     names={norm(s) for s in txt.splitlines() if s.strip()}
     index={}
     for line in (Path.home()/'.codex/session_index.jsonl').read_text().splitlines():

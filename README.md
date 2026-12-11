@@ -124,7 +124,7 @@ The Windows CLI wrapper applies to sessions started with `codex-auto`. For per-p
 
 ### Codex Desktop on Linux
 
-The latest verified Linux desktop build is **26.1204.51411**, with bundled Codex CLI **0.176.0-alpha.10**. The launcher checks your installed pair against the [supported builds](codex/desktop-builds.json).
+The latest verified Linux desktop build is **26.1209.21633**, with bundled Codex CLI **0.177.0-alpha.2.1**. The launcher checks your installed pair against the [supported builds](codex/desktop-builds.json).
 
 ```sh
 git clone https://github.com/MECMwithShawn/auto-effort.git
