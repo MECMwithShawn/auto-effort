@@ -89,6 +89,7 @@ The model catalog determines the maximum. On models offering **Ultra**, selectin
 
 | Linux desktop package (amd64) | Bundled Codex CLI |
 | --- | --- |
+| `26.1209.22210` | `0.177.1` |
 | `26.1209.21633` | `0.177.0-alpha.2.1` |
 | `26.1204.51411` | `0.176.0-alpha.10` |
 | `26.1201.41126` | `0.174.0-alpha.17` |

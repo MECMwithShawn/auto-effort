@@ -124,6 +124,8 @@ The Windows CLI wrapper applies to sessions started with `codex-auto`. For per-p
 
 ### Codex Desktop on Linux
 
+Local testing confirmed relay startup and effort routing on Desktop **26.1209.22210** with CLI **0.177.1**. The signed-in interface remains unverified.
+
 The latest verified Linux desktop build is **26.1209.21633**, with bundled Codex CLI **0.177.0-alpha.2.1**. The launcher checks your installed pair against the [supported builds](codex/desktop-builds.json).
 
 ```sh
