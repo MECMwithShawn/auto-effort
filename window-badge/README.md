@@ -53,6 +53,30 @@ as a user service that comes up with your desktop session. To remove it:
 ```
 
 Tested on one machine: Zorin OS with GNOME on Wayland, Claude under XWayland.
+
+### Claude on Wayland
+
+On a Wayland desktop, Claude may open as a native Wayland window
+(`--ozone-platform=wayland`). The banner cannot see that window, so it runs
+but never appears; the installer warns when it finds Claude running this way.
+Start Claude in X11 mode instead:
+
+```sh
+claude-desktop --ozone-platform=x11
+```
+
+To make that the default, add the flag to every `Exec=` line of your launcher:
+
+```sh
+f=~/.local/share/applications/com.anthropic.Claude.desktop
+cp "$f" "$f.bak"
+sed -i 's/^Exec=claude-desktop /Exec=claude-desktop --ozone-platform=x11 /' "$f"
+```
+
+Then quit Claude fully and reopen it. Claude generates that launcher file, so
+an app update may rewrite it and drop the flag; if the banner disappears after
+an update, add the flag again. In X11 mode text can look slightly softer on
+fractional-scaled screens.
 To use only the top banner there, disable this plugin with
 `/plugin disable window-badge@auto-effort`.
 

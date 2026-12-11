@@ -28,3 +28,13 @@ systemctl --user daemon-reload
 systemctl --user enable claude-top-banner.service
 systemctl --user restart claude-top-banner.service
 echo 'The Claude top banner is running. It appears at the top centre of Claude desktop windows.'
+
+# The banner only sees X11/XWayland windows. A Claude started natively on Wayland
+# has no X11 window, so the banner runs but never appears: warn instead of failing silently.
+if pgrep -f 'claude-desktop.*--ozone-platform=wayland' >/dev/null 2>&1; then
+    echo >&2
+    echo 'Warning: Claude is running as a native Wayland window, which the banner cannot see.' >&2
+    echo 'Start Claude in X11 mode instead: quit it fully, then run' >&2
+    echo '    claude-desktop --ozone-platform=x11' >&2
+    echo 'To make that the default, see "Claude on Wayland" in window-badge/README.md.' >&2
+fi
