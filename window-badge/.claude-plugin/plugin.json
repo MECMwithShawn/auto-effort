@@ -1,7 +1,7 @@
 {
   "name": "window-badge",
-  "version": "0.2.0",
-  "description": "Draws a coral-outlined Claude banner above the prompt so a Claude window is easy to tell apart from other agent windows",
+  "version": "0.3.0",
+  "description": "Draws a coral-outlined Claude banner above the prompt so a Claude window is easy to tell apart from other agent windows, with a green segment while Claude has Codex or a local model at work",
   "author": {
     "name": "MECMwithShawn",
     "url": "https://github.com/MECMwithShawn"
@@ -13,5 +13,6 @@
     "banner",
     "ui",
     "window"
-  ]
+  ],
+  "types": "./types/index.d.ts"
 }

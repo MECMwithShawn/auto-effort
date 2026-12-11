@@ -163,14 +163,46 @@ windows easy to spot. Installing auto-effort installs it too. To remove only the
 
 [Window Badge guide](window-badge/README.md)
 
+## Multi-model runs
+
+When Claude hands work to Codex or a local model, the Claude banners say so. The
+Window Badge band and the [Linux top banner](window-badge/README.md#banner-at-the-top-of-the-window-linux)
+add a green segment, such as `⇄ CODEX · medium · reviewing 0.14.1` or
+`⇄ LOCAL · qwen3:8b · wording pass`, with `+N` while more runs are going. It goes away when
+the last run ends. [ORCHESTRATION.md](ORCHESTRATION.md) says when each model is used. These scripts are for Linux and other POSIX systems.
+
+| Script | What it does |
+| --- | --- |
+| `codex/exec-auto [codex exec options...] "<prompt>"` | Picks the effort with the local classifier (`codex/policy.cjs`, no tokens), asks you first, then runs `codex exec -c model_reasoning_effort=<effort>`. An explicit `-c model_reasoning_effort=...` is kept. |
+| `multimodel/local-run <model> [ollama run options...] "<prompt>"` | Runs `ollama run`. Local runs are free, so it does not ask. |
+| `multimodel/status start\|stop\|list\|run` | Writes one `<pid>.json` per run to `${XDG_RUNTIME_DIR:-/tmp}/multimodel` and removes it when the run ends, also on SIGTERM, SIGINT or SIGHUP. Readers skip files whose process is gone. |
+
+The prompt comes last in both scripts.
+
+**Approval.** Before each Codex run a desktop notification reads “Claude wants to run Codex (*effort*): *task*” with **Allow** and **Deny**. Deny, closing it, no answer within 120 seconds, no display, or no notification service all count as no: `exec-auto` exits with status 3 and Codex does not start. It needs a `notify-send` with `--action` and `--wait`, as in libnotify 0.8.
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `AUTO_EFFORT_NODE` | `node` on PATH, then `/usr/lib/chatgpt/resources/node` | Node.js that runs the classifier |
+| `AUTO_EFFORT_LEVELS` | `low,medium,high,xhigh,ultra` | Efforts the model offers; the classifier picks from these |
+| `MULTIMODEL_TASK` | the first 60 characters of the prompt | Label in the notification and on the banners |
+| `MULTIMODEL_APPROVE` | unset | `yes` skips the notification, for tests and CI only |
+| `MULTIMODEL_APPROVE_TIMEOUT` | `120` | Seconds to wait for an answer |
+| `MULTIMODEL_PID` | the caller of `status start` | Process a recorded run belongs to |
+| `OLLAMA` | `ollama` on PATH, then `/usr/local/bin/ollama` | ollama program for `local-run` |
+
+Tests: `node --test codex/tests/exec-auto.test.cjs multimodel/tests/*.test.cjs` (Codex Desktop's `/usr/lib/chatgpt/resources/node` works too) and `claude plugin test window-badge`. They use stand-in programs, so nothing reaches a model.
+
 ## Repository layout
 
 | Path | Contents |
 | --- | --- |
 | [`claude/`](claude/) | The Claude Code plugin: hooks module, test, and guide |
-| [`codex/`](codex/) | Windows and Linux desktop launchers, shared routing code, tests, and setup guide |
+| [`codex/`](codex/) | Windows and Linux desktop launchers, shared routing code, `exec-auto`, tests, and setup guide |
+| [`multimodel/`](multimodel/) | Run records for the banners, `local-run`, and their tests |
 | [`window-badge/`](window-badge/) | Companion banner plugin for Claude Code |
 | [`.claude-plugin/`](.claude-plugin/) | Marketplace file that makes `/plugin install` work from this repository |
+| [`ORCHESTRATION.md`](ORCHESTRATION.md) | How Claude uses Codex and local models |
 
 The Codex CLI wrapper for Windows lives in its own repository,
 [codex-auto-effort](https://github.com/MECMwithShawn/codex-auto-effort).

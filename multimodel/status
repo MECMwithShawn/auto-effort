@@ -1,0 +1,123 @@
+#!/bin/sh
+# Records the runs Claude hands to other models, so the Claude banners can show them.
+#
+#   status start <kind> <model> <effort> <task>   record a run; prints its id
+#   status stop <id>                              forget a run
+#   status list                                   print each live run, one JSON line each
+#   status run <kind> <model> <effort> <task> -- <command...>
+#                                                 record, run the command, forget
+#
+# One file per run, <dir>/<pid>.json, so parallel runs do not collide;
+# <dir> is ${XDG_RUNTIME_DIR:-/tmp}/multimodel. The pid is the process the run
+# belongs to: $MULTIMODEL_PID, else the caller of `start`, else `run` itself.
+# Readers ignore a file whose process is gone; `start` and `list` delete it.
+set -eu
+umask 077
+
+dir="${XDG_RUNTIME_DIR:-/tmp}/multimodel"
+
+usage() {
+    sed -n '4,8s/^# \{0,1\}//p' "$0" >&2
+    exit 2
+}
+
+# The text on one line, safe inside a JSON string, at most $2 characters.
+field() {
+    printf '%s' "$1" | tr '\n\r\t' '   ' | tr -d '\000-\037\177' |
+        sed -e 's/^  *//' -e 's/  *$//' -e "s/^\\(.\\{$2\\}\\).*/\\1/" \
+            -e 's/\\/\\\\/g' -e 's/"/\\"/g'
+}
+
+is_id() {
+    case $1 in '' | *[!0-9]*) return 1 ;; esac
+}
+
+# Delete the files of runs whose process is gone; with --print, print the others.
+sweep() {
+    for file in "$dir"/*.json; do
+        [ -f "$file" ] || continue
+        # Shell variables are global: this loop must not reuse start's $pid.
+        owner=${file##*/}
+        owner=${owner%.json}
+        is_id "$owner" || continue
+        if kill -0 "$owner" 2>/dev/null; then
+            if [ "${1:-}" = --print ]; then cat "$file"; fi
+        else
+            rm -f "$file"
+        fi
+    done
+}
+
+start() {
+    [ "$#" -eq 4 ] || usage
+    pid=${MULTIMODEL_PID:-$PPID}
+    is_id "$pid" || { echo "status: not a process id: $pid" >&2; exit 2; }
+    mkdir -p "$dir"
+    chmod 700 "$dir" 2>/dev/null || true
+    sweep
+    tmp="$dir/.$pid.json.$$"
+    printf '{"pid":%s,"kind":"%s","model":"%s","effort":"%s","task":"%s","started":%s}\n' \
+        "$pid" "$(field "$1" 16)" "$(field "$2" 60)" "$(field "$3" 16)" "$(field "$4" 80)" \
+        "$(date +%s)" >"$tmp"
+    # Renamed into place, so a reader never sees a half-written file.
+    mv -f "$tmp" "$dir/$pid.json"
+    printf '%s\n' "$pid"
+}
+
+stop() {
+    [ "$#" -eq 1 ] && is_id "$1" || usage
+    rm -f "$dir/$1.json"
+}
+
+run() {
+    [ "$#" -ge 6 ] && [ "$5" = -- ] || usage
+    kind=$1 model=$2 effort=$3 task=$4
+    shift 5
+    id=$(MULTIMODEL_PID=$$ start "$kind" "$model" "$effort" "$task" 2>/dev/null) || id=
+    child=
+    cleanup() {
+        [ -z "$id" ] || rm -f "$dir/$id.json"
+        id=
+    }
+    # A signal stops the command too, then removes the file. INT is passed on
+    # as TERM: a script's background command starts with INT ignored.
+    on_signal() {
+        if [ -n "$child" ]; then
+            kill -TERM "$child" 2>/dev/null || true
+            wait "$child" 2>/dev/null || true
+        fi
+        cleanup
+        trap - EXIT
+        exit "$1"
+    }
+    trap cleanup EXIT
+    trap 'on_signal 129' HUP
+    trap 'on_signal 130' INT
+    trap 'on_signal 143' TERM
+    # In the background, so a signal is handled at once rather than when the
+    # command ends; standard input still reaches it, through descriptor 3.
+    { "$@" 0<&3 3<&- & child=$!; } 3<&0 || true
+    if [ -z "$child" ]; then
+        "$@" </dev/null &
+        child=$!
+    fi
+    code=0
+    wait "$child" || code=$?
+    child=
+    cleanup
+    return "$code"
+}
+
+[ "$#" -ge 1 ] || usage
+command=$1
+shift
+case $command in
+    start) start "$@" ;;
+    stop) stop "$@" ;;
+    list)
+        [ "$#" -eq 0 ] || usage
+        if [ -d "$dir" ]; then sweep --print; fi
+        ;;
+    run) run "$@" ;;
+    *) usage ;;
+esac

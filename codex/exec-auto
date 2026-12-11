@@ -1,0 +1,156 @@
+#!/bin/sh
+# `codex exec` at the effort the auto-effort classifier picks (local, no tokens),
+# after an Allow/Deny desktop prompt, and shown on the Claude banners while it runs.
+#
+# Usage: exec-auto [codex exec options...] "<prompt>"    (the prompt comes last)
+#
+#   AUTO_EFFORT_NODE           node to run the classifier with
+#   AUTO_EFFORT_LEVELS         efforts the model offers (default low,medium,high,xhigh,ultra)
+#   MULTIMODEL_TASK            label for the prompt and the banner (default: the prompt's start)
+#   MULTIMODEL_APPROVE=yes     skip the prompt (tests, CI)
+#   MULTIMODEL_APPROVE_TIMEOUT seconds to wait for an answer (default 120)
+#
+# An explicit `-c model_reasoning_effort=...` is kept and no classifier runs.
+# Deny, no answer in time, no display or no notification service: exit 3, Codex not run.
+set -eu
+
+self=$0
+while [ -h "$self" ]; do
+    link=$(readlink -- "$self")
+    case $link in
+        /*) self=$link ;;
+        *) self=$(dirname -- "$self")/$link ;;
+    esac
+done
+here=$(cd -P -- "$(dirname -- "$self")" && pwd -P)
+status="$here/../multimodel/status"
+
+if [ "$#" -eq 0 ]; then
+    sed -n '5s/^# //p' "$self" >&2
+    exit 2
+fi
+for prompt; do :; done
+
+# An effort or model the caller chose.
+effort= model= previous=
+for arg; do
+    case $previous in
+        -c | --config)
+            case $arg in
+                model_reasoning_effort=*) effort=${arg#*=} ;;
+                model=*) model=${arg#*=} ;;
+            esac ;;
+        -m | --model) model=$arg ;;
+    esac
+    case $arg in
+        --config=model_reasoning_effort=* | -cmodel_reasoning_effort=*) effort=${arg#*model_reasoning_effort=} ;;
+        --model=*) model=${arg#--model=} ;;
+    esac
+    previous=$arg
+done
+effort=$(printf '%s' "$effort" | tr -d "\"' ")
+model=$(printf '%s' "${model:-codex}" | tr -d "\"' ")
+
+if ! command -v codex >/dev/null 2>&1; then
+    echo "exec-auto: codex is not on PATH." >&2
+    exit 127
+fi
+
+if [ -z "$effort" ]; then
+    node=
+    if [ -n "${AUTO_EFFORT_NODE:-}" ]; then
+        node=$AUTO_EFFORT_NODE
+    elif command -v node >/dev/null 2>&1; then
+        node=$(command -v node)
+    elif [ -x /usr/lib/chatgpt/resources/node ]; then
+        node=/usr/lib/chatgpt/resources/node
+    fi
+    if [ -z "$node" ]; then
+        echo "exec-auto: no node to run the effort classifier. Set AUTO_EFFORT_NODE, or pass -c model_reasoning_effort=<level>." >&2
+        exit 2
+    fi
+    levels=${AUTO_EFFORT_LEVELS:-low,medium,high,xhigh,ultra}
+    if ! effort=$("$node" -e '
+const { chooseEffort } = require(process.argv[1]);
+const supportedEfforts = process.argv[3].split(",").map(level => level.trim()).filter(Boolean);
+process.stdout.write(chooseEffort({ text: process.argv[2], supportedEfforts }) || "medium");
+' -- "$here/policy.cjs" "$prompt" "$levels"); then
+        echo "exec-auto: the effort classifier failed ($node, $here/policy.cjs)." >&2
+        exit 2
+    fi
+    set -- -c "model_reasoning_effort=$effort" "$@"
+fi
+
+# The task label: one line, at most 60 characters.
+task=$(printf '%s' "${MULTIMODEL_TASK:-$prompt}" | tr '\n\r\t' '   ' |
+    sed -e 's/^  *//' -e 's/  *$//' -e 's/^\(.\{60\}\).*/\1/')
+
+# Ask on the desktop. Succeeds only on Allow.
+approve() {
+    if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
+        why="there is no display to ask on (set MULTIMODEL_APPROVE=yes to run without asking)"
+        return 1
+    fi
+    if ! command -v notify-send >/dev/null 2>&1; then
+        why="notify-send is not installed"
+        return 1
+    fi
+    limit=${MULTIMODEL_APPROVE_TIMEOUT:-120}
+    case $limit in '' | *[!0-9]*) limit=120 ;; esac
+    answer=$(mktemp "${TMPDIR:-/tmp}/exec-auto.XXXXXX")
+    notify-send --app-name=Claude --urgency=critical --expire-time="$((limit * 1000))" \
+        --print-id --action=allow=Allow --action=deny=Deny --wait \
+        "$1" "Paid Codex run. No answer in ${limit} s counts as Deny." >"$answer" 2>/dev/null </dev/null &
+    asking=$!
+    waited=0
+    while kill -0 "$asking" 2>/dev/null && [ "$waited" -lt "$limit" ]; do
+        sleep 1
+        waited=$((waited + 1))
+    done
+    timed_out=
+    if kill -0 "$asking" 2>/dev/null; then
+        timed_out=1
+        kill "$asking" 2>/dev/null || true
+    fi
+    code=0
+    wait "$asking" 2>/dev/null || code=$?
+    shown=$(sed -n '1{/^[0-9][0-9]*$/p;}' "$answer")
+    picked=$(grep -x -e allow -e deny "$answer" | tail -n 1 || true)
+    rm -f "$answer"
+    if [ -n "$timed_out" ]; then
+        # Take the unanswered notification off the screen.
+        if [ -n "$shown" ] && command -v gdbus >/dev/null 2>&1; then
+            gdbus call --session --dest org.freedesktop.Notifications \
+                --object-path /org/freedesktop/Notifications \
+                --method org.freedesktop.Notifications.CloseNotification "$shown" >/dev/null 2>&1 || true
+        fi
+        why="no answer within ${limit} s"
+        return 1
+    fi
+    case $picked in
+        allow) return 0 ;;
+        deny) why="Deny was clicked" ;;
+        *)
+            if [ "$code" -ne 0 ]; then
+                why="the notification could not be shown (notify-send exit $code; is a notification service running?)"
+            else
+                why="the notification was closed without an answer"
+            fi ;;
+    esac
+    return 1
+}
+
+if [ "${MULTIMODEL_APPROVE:-}" != yes ]; then
+    why=
+    if ! approve "Claude wants to run Codex ($effort): $task"; then
+        echo "exec-auto: Codex run not approved: $why. Nothing was sent to Codex." >&2
+        exit 3
+    fi
+fi
+
+echo "exec-auto: effort=$effort" >&2
+if [ ! -x "$status" ]; then
+    echo "exec-auto: $status is missing, so the banners will not show this run." >&2
+    exec codex exec "$@"
+fi
+exec "$status" run CODEX "$model" "$effort" "$task" -- codex exec "$@"
