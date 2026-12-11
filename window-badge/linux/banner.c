@@ -30,6 +30,7 @@
 #define GAP 6              // between the coral banner and the green segment
 #define COMPACT 240        // the coral banner's width while a segment shows
 #define MAX_WIDTH 760      // the whole window, segment included
+#define BG 0.149, 0.149, 0.141 // #262624, Claude's dark background, inside both boxes
 
 typedef struct { Window parent, window; int width, coral, x, y, mapped; char drawn[720]; } Banner;
 
@@ -199,16 +200,20 @@ static void fit(cairo_t *c, const char *text, double room, char *out, size_t siz
     }
 }
 
-static Visual *visual;   // 32-bit visual, so the inside of the box can be see-through
+static Visual *visual;   // 32-bit visual, so the gap between the boxes can be see-through
 static Colormap colormap;
 
 static void paint(Display *d, Banner *b) {
     cairo_surface_t *surface = cairo_xlib_surface_create(d, b->window, visual, b->width, HEIGHT);
     cairo_t *c = cairo_create(surface);
     cairo_set_operator(c, CAIRO_OPERATOR_SOURCE);
-    cairo_set_source_rgba(c, 0, 0, 0, 0); // fully transparent inside
+    cairo_set_source_rgba(c, 0, 0, 0, 0); // see-through between the boxes
     cairo_paint(c);
     cairo_set_operator(c, CAIRO_OPERATOR_OVER);
+    // A solid dark fill, so the window title under the banner does not show through.
+    cairo_set_source_rgb(c, BG);
+    cairo_rectangle(c, 0, 0, b->coral, HEIGHT);
+    cairo_fill(c);
     cairo_set_source_rgb(c, 0.851, 0.467, 0.341); // Claude coral, #D97757: outline, text and sparks
     cairo_set_line_width(c, 1.5);
     cairo_rectangle(c, 0.75, 0.75, b->coral - 1.5, HEIGHT - 1.5);
@@ -224,6 +229,9 @@ static void paint(Display *d, Banner *b) {
         spark(c, b->coral / 2.0 + side * (ext.width / 2.0 + 14), HEIGHT / 2.0, 5.5);
     if (b->width > b->coral && *runs_text) {
         double x = b->coral + GAP, w = b->width - x;
+        cairo_set_source_rgb(c, BG);
+        cairo_rectangle(c, x, 0, w, HEIGHT);
+        cairo_fill(c);
         cairo_set_source_rgb(c, 0.06, 0.62, 0.43); // Codex green, #0F9E6E: outline, mark and words
         cairo_set_line_width(c, 1.5);
         cairo_rectangle(c, x + 0.75, 0.75, w - 1.5, HEIGHT - 1.5);
