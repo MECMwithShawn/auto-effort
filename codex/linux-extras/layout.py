@@ -1,5 +1,5 @@
 """Find the foreground Desktop composer, using local pixels only."""
-import io,json,os,struct,subprocess,time
+import io,json,os,re,struct,subprocess,time
 from pathlib import Path
 from PIL import Image,ImageChops,ImageFilter
 
@@ -42,10 +42,19 @@ def thread_effort(im):
     index={}
     for line in (Path.home()/'.codex/session_index.jsonl').read_text().splitlines():
         rec=json.loads(line); index[rec['id']]=norm(rec['thread_name'])
-    ids=[k for k,v in index.items() if v in names]
-    if len(ids)==1 and __import__('re').fullmatch('[0-9a-f-]{36}',ids[0]):
-        f=Path(os.environ['XDG_RUNTIME_DIR'])/'codex-desktop-auto-effort'/ids[0]
-        if f.is_file():return f.read_text().strip()
+    directory = Path(os.environ['XDG_RUNTIME_DIR']) / 'codex-desktop-auto-effort'
+    return matching_effort(names, index, directory)
+
+
+def matching_effort(names, index, directory):
+    titles = (names & set(index.values())) - {''}
+    if len(titles) != 1:
+        return None
+    files = [directory / key for key, title in index.items()
+             if title in titles and re.fullmatch('[0-9a-f-]{36}', key)
+             and (directory / key).is_file()]
+    if len(files) == 1:
+        return files[0].read_text().strip()
 
 if __name__=='__main__':
     state=Path(os.environ['XDG_RUNTIME_DIR'])/'codex-composer-layout'

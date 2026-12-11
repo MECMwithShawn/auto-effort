@@ -37,7 +37,7 @@ systemctl --user enable codex-composer-layout.service codex-green-banner.service
 systemctl --user restart codex-composer-layout.service codex-green-banner.service
 ```
 
-The tracker samples the Desktop window locally, detects composer edges, and reads the chat header with OCR. It matches the title against the local session index to find that chat’s latest recorded effort. Screenshots are processed in memory. If a title is missing or ambiguous, the badge shows a dash. If composer detection fails, only the title-bar banner is shown. These overlays can be refreshed without restarting Desktop.
+The tracker samples the Desktop window locally, detects composer edges, and reads the chat header with OCR. It matches the title against the local session index to find that chat’s latest recorded effort. Screenshots are processed in memory. When several chats share a title, the badge uses the only matching chat with a runtime effort record. This can show another chat’s effort if you open an older chat with that title. If multiple records match or no record matches, the badge shows a dash. Use unique chat titles for reliable matching. If composer detection fails, only the title-bar banner is shown. These overlays can be refreshed without restarting Desktop.
 
 To remove both overlays from view and disable them at login:
 

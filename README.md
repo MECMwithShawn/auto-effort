@@ -124,7 +124,7 @@ The Windows CLI wrapper applies to sessions started with `codex-auto`. For per-p
 
 ### Codex Desktop on Linux
 
-The latest verified Linux desktop build is **26.1209.21633**, with bundled Codex CLI **0.177.0-alpha.2.1**. The launcher checks your installed pair against the [supported builds](codex/desktop-builds.json).
+The latest tested Linux desktop build is **26.1209.22210**, with bundled Codex CLI **0.177.1**. The launcher checks your installed pair against the [supported builds](codex/desktop-builds.json).
 
 ```sh
 git clone https://github.com/MECMwithShawn/auto-effort.git
@@ -133,7 +133,9 @@ cd auto-effort/codex
 ./install-launcher
 ```
 
-Fully quit Desktop and reopen it from your normal Applications shortcut. On the latest tested Linux build, the launcher opens the stock app with a local relay. Send “Define a mutex.” to see **Launcher effort: Low** during the turn. The relay also appends the selected effort to the submitted prompt so it appears in saved chat history. [Setup and optional green banner](codex/README.md#start-using-it-on-linux)
+Fully quit Desktop and reopen it from your normal Applications shortcut. On the latest tested Linux build, the launcher opens the stock app with a local relay. Send “Define a mutex.” to see **Launcher effort: Low** during the turn. The relay also appends the selected effort to the submitted prompt so it appears in saved chat history.
+
+The green CODEX banners and Auto effort badge pictured below require a [separate overlay installation](codex/linux-extras/README.md#green-codex-banners-and-effort-badge) on X11 or XWayland.
 
 ![Linux Desktop composer banner with the Auto effort badge outlined in yellow](codex/linux-desktop.png)
 
