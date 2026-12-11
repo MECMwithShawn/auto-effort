@@ -117,3 +117,15 @@ test('unfamiliar casual wording defaults to low while requests for work still es
   assert.equal(choose("Could you update the landing page?"), 'medium');
   assert.equal(choose("Could you diagnose this intermittent memory leak?"), 'high');
 });
+
+test('plain crash reports and crash investigations select high', () => {
+  assert.equal(choose('explorer crashed i was taken back to login btw'), 'high');
+  assert.equal(choose("why is auto effort staying on low even when we're troubleshooting a crash"), 'high');
+  assert.equal(choose('Explorer crashed'), 'high');
+  assert.equal(choose('Troubleshooting a crash'), 'high');
+  assert.equal(choose('Why did Explorer crash?'), 'high');
+  assert.equal(choose('The app crashes randomly'), 'high');
+  assert.equal(choose('I was kicked back to the login screen'), 'high');
+  assert.equal(choose('What is a crash?'), 'low');
+  assert.equal(choose('Fix the spelling of crashed'), 'low');
+});
