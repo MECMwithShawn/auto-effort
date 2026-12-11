@@ -1,0 +1,83 @@
+#!/bin/sh
+# Puts the multi-model scripts on your PATH as links into this repo, and checks
+# what they need. Opt-in: the normal auto-effort install does not run this.
+#
+# Usage: multimodel/install [--uninstall]
+#
+#   codex-exec-auto  -> codex/exec-auto       (asks before each paid Codex run)
+#   desk             -> multimodel/desk       (jobs on a second machine over SSH)
+#   multimodel-local -> multimodel/local-run  (local Ollama runs)
+#
+#   BIN_DIR   where the links go (default ~/.local/bin)
+#
+# A file already there that is not one of these links is renamed to <name>.bak.
+# --uninstall removes only links that point into this repo.
+set -eu
+
+here=$(cd -P -- "$(dirname -- "$0")" && pwd -P)
+repo=$(dirname -- "$here")
+bin=${BIN_DIR:-$HOME/.local/bin}
+
+links="codex-exec-auto:codex/exec-auto desk:multimodel/desk multimodel-local:multimodel/local-run"
+
+case ${1:-} in
+    '') ;;
+    --uninstall)
+        for pair in $links; do
+            name=${pair%%:*} target=$repo/${pair#*:}
+            if [ -h "$bin/$name" ] && [ "$(readlink -- "$bin/$name")" = "$target" ]; then
+                rm -f "$bin/$name"
+                echo "removed $bin/$name"
+            fi
+        done
+        exit 0 ;;
+    *) sed -n '5p' "$0" | sed 's/^# //' >&2; exit 2 ;;
+esac
+
+mkdir -p "$bin"
+for pair in $links; do
+    name=${pair%%:*} target=$repo/${pair#*:}
+    if [ -h "$bin/$name" ] && [ "$(readlink -- "$bin/$name")" = "$target" ]; then
+        echo "ok      $bin/$name"
+        continue
+    fi
+    if [ -e "$bin/$name" ] || [ -h "$bin/$name" ]; then
+        mv -f "$bin/$name" "$bin/$name.bak"
+        echo "kept    the old $bin/$name as $name.bak"
+    fi
+    ln -s "$target" "$bin/$name"
+    echo "linked  $bin/$name -> $target"
+done
+
+case ":$PATH:" in
+    *":$bin:"*) ;;
+    *) echo "note    $bin is not on your PATH" ;;
+esac
+
+# What each script needs. Missing pieces are reported, not installed.
+missing=0
+need() { # <what it is for> <test command...>
+    what=$1
+    shift
+    if "$@" >/dev/null 2>&1; then
+        echo "found   $what"
+    else
+        echo "missing $what"
+        missing=1
+    fi
+}
+has() { command -v "$1"; }
+node_ok() { has node || [ -n "${AUTO_EFFORT_NODE:-}" ] || [ -x /usr/lib/chatgpt/resources/node ]; }
+notify_ok() { has notify-send && notify-send --help | grep -q -- '--action' && notify-send --help | grep -q -- '--wait'; }
+
+need "codex (for codex-exec-auto)" has codex
+need "node, for the effort classifier" node_ok
+need "notify-send with --action and --wait (libnotify 0.8), for the Allow/Deny prompt" notify_ok
+need "ssh and rsync (for desk)" sh -c 'command -v ssh && command -v rsync'
+need "git (for desk)" has git
+need "ollama (for multimodel-local)" sh -c 'command -v ollama || [ -x /usr/local/bin/ollama ]'
+
+if [ "$missing" -ne 0 ]; then
+    echo "Some scripts will not work until the missing pieces are installed. Each one you have works now."
+fi
+echo "desk uses the SSH host home-desktop (home-desktop-wan with --wan); set DESK_HOST for another."

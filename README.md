@@ -180,6 +180,8 @@ the last run ends. [ORCHESTRATION.md](ORCHESTRATION.md) says when each model is 
 
 The prompt comes last in both scripts.
 
+**Install.** None of this is part of the normal install. To put the scripts on your PATH, run `multimodel/install`. It links `codex-exec-auto`, `desk` and `multimodel-local` into `~/.local/bin` (or `BIN_DIR`) and reports anything missing: codex, node, `notify-send`, ssh, rsync, git and ollama. A file already there is kept as `<name>.bak`. `multimodel/install --uninstall` removes the links. The banner segment needs no install step; it comes with Window Badge and the Linux top banner.
+
 **Approval.** Before each Codex run a desktop notification reads “Claude wants to run Codex (*effort*): *task*” with **Allow** and **Deny**. Deny, closing it, no answer within 120 seconds, no display, or no notification service all count as no: `exec-auto` exits with status 3 and Codex does not start. It needs a `notify-send` with `--action` and `--wait`, as in libnotify 0.8.
 
 | Variable | Default | Effect |
@@ -209,7 +211,7 @@ Tests: `node --test codex/tests/exec-auto.test.cjs multimodel/tests/*.test.cjs` 
 | --- | --- |
 | [`claude/`](claude/) | The Claude Code plugin: hooks module, test, and guide |
 | [`codex/`](codex/) | Windows and Linux desktop launchers, shared routing code, `exec-auto`, tests, and setup guide |
-| [`multimodel/`](multimodel/) | Run records for the banners, `local-run`, `desk`, and their tests |
+| [`multimodel/`](multimodel/) | Run records for the banners, `local-run`, `desk`, `install`, and their tests |
 | [`window-badge/`](window-badge/) | Companion banner plugin for Claude Code |
 | [`.claude-plugin/`](.claude-plugin/) | Marketplace file that makes `/plugin install` work from this repository |
 | [`ORCHESTRATION.md`](ORCHESTRATION.md) | How Claude uses Codex and local models |
