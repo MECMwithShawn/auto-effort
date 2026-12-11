@@ -6,12 +6,13 @@ Claude leads the work. Other models give a second read or a cheap check. They do
 
 - **Claude builds and tests.** It writes each change, runs the tests and owns the result.
 - **Codex reviews each version once.** The review runs in a clean worktree checked out at that version (`git worktree add`). It covers only that round's diff and ends with a verdict, **ship** or **hold**, with reasons. A hold means Claude fixes the problem and makes a new version, and the next review covers only the new diff.
+- **Long test suites go to the home desktop.** `multimodel/desk test <repo>` runs `cargo test` there on a code-only copy, so this machine stays free. It is slower per run (fewer cores), so use it for long suites, not quick checks.
 - **Local models do free, narrow checks.** These are a logic checklist for each changed file, a wording pass and a list of test gaps. Their findings are leads for Claude to confirm, not verdicts.
 
 ## Cost
 
 - **Ask the owner before each paid run.** `codex/exec-auto` asks with a desktop Allow/Deny prompt, and no answer counts as no. `MULTIMODEL_APPROVE=yes` is for tests and CI only.
-- **Local runs need no approval.** Use `multimodel/local-run`.
+- **Local runs need no approval.** Use `multimodel/local-run`, or `multimodel/desk ollama` for the desktop's bigger GPU.
 - **The classifier picks the effort**, never the config default. `codex/exec-auto` does this with `codex/policy.cjs`. Pass an explicit `-c model_reasoning_effort=...` only for a stated reason.
 
 ## Visibility
