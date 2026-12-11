@@ -1,7 +1,7 @@
 'use strict';
 
 const { isBuild } = require('./build-command.cjs');
-const { chooseEffort } = require('./policy.cjs');
+const { chooseEffort, higherEffort } = require('./policy.cjs');
 const { createQueue } = require('./queue.cjs');
 
 const composerTriggers = new Set([
@@ -67,6 +67,9 @@ function createRouter({ callServer, labelTurns = false }) {
   const pending = new Map();
   const activeSettings = new Map();
   const failedTurns = new Map();
+  // A steer may target a turn started before the relay saw its settings.
+  // Ignore late replies even when there was no active entry to invalidate.
+  const completedTurns = new Map();
   const catalogLifetime = 5 * 60 * 1000;
 
   function rememberThread(thread, outer = {}) {
@@ -144,11 +147,12 @@ function createRouter({ callServer, labelTurns = false }) {
 
   async function reassessBuild(p) {
     const active = activeSettings.get(p?.threadId);
-    if (!active || active.turnId !== p.turnId || active.upgrading ||
+    if (!active || active.turnId !== p.turnId || active.upgrading || active.steering ||
         !['none','minimal','low'].includes(active.effort) ||
         p.item?.type !== 'commandExecution' || !isBuild(p.item.command)) return;
-    active.upgrading = true;
-    try {
+    // Build notifications can arrive while the relay is handling client input.
+    // A steer must see the result of any build upgrade already in flight.
+    active.upgrading = (async () => {
       const provider = threads.get(p.threadId)?.provider;
       if (!provider || !(await supportedLevels(provider, active.model)).includes('medium') ||
           active !== activeSettings.get(p.threadId)) return;
@@ -159,8 +163,11 @@ function createRouter({ callServer, labelTurns = false }) {
         active.effort = 'medium';
         showAccepted(p.threadId, 'medium', { turnId: p.turnId, event: 'build-upgrade', model: active.model });
       }
+    })();
+    try {
+      await active.upgrading;
     } finally {
-      active.upgrading = false;
+      delete active.upgrading;
     }
   }
 
@@ -186,9 +193,13 @@ function createRouter({ callServer, labelTurns = false }) {
         return;
       case 'turn/completed': {
         if (!p?.threadId || !p.turn?.id) return;
+        store(completedTurns, p.turn.id, true, 2048);
         const active = activeSettings.get(p.threadId);
         if (active && active.turnId !== p.turn.id) return;
         activeSettings.delete(p.threadId);
+        const thread = threads.get(p.threadId);
+        if (thread && active && thread.model === active.model)
+          thread.effort = active.effort;
         if (p.turn.status === 'failed') {
           store(failedTurns, p.threadId, { effort: active?.effort ?? threads.get(p.threadId)?.effort }, 1024);
         } else {
@@ -246,19 +257,32 @@ function createRouter({ callServer, labelTurns = false }) {
     try {
       const choice = await chooseForPrompt(p);
       if (!choice) return message;
-      const { model, effort } = choice;
+      const { model } = choice;
 
       if (method === 'turn/steer') {
-        const applied = await callServer('turn/settings/update', {
-          threadId: p.threadId, turnId: p.expectedTurnId, effort,
-        });
-        if (applied?.status === 'applied') {
+        const active = activeSettings.get(p.threadId);
+        if (active?.upgrading) await active.upgrading.catch(() => {});
+        if (activeSettings.get(p.threadId) !== active || completedTurns.has(p.expectedTurnId) ||
+            (active && (active.turnId !== p.expectedTurnId || active.model !== model))) return message;
+        const effort = higherEffort(active?.effort, choice.effort);
+        if (active) active.steering = true;
+        let applied;
+        try {
+          applied = await callServer('turn/settings/update', {
+            threadId: p.threadId, turnId: p.expectedTurnId, effort,
+          });
+        } finally {
+          if (active) delete active.steering;
+        }
+        if (applied?.status === 'applied' && !completedTurns.has(p.expectedTurnId) &&
+            activeSettings.get(p.threadId) === active && threads.has(p.threadId)) {
           showAccepted(p.threadId, effort, { turnId: p.expectedTurnId, event: method, model });
           store(activeSettings, p.threadId, { turnId: p.expectedTurnId, model, effort }, 1024);
           if (labelTurns) return { ...message, params: { ...p, input: labelInput(p.input, effort) } };
         }
         return message;
       }
+      const effort = choice.effort;
       track(message.id, { method, threadId: p.threadId, model, choice: effort });
       return setEffort(message, effort, labelTurns);
     } catch {

@@ -129,3 +129,96 @@ test('plain crash reports and crash investigations select high', () => {
   assert.equal(choose('What is a crash?'), 'low');
   assert.equal(choose('Fix the spelling of crashed'), 'low');
 });
+
+test('Routine work selects medium', () => {
+  for (const text of [
+    "ok update the repo",
+    "put it on the desktop",
+    "could we build a special launcher that always uses both",
+    "can you prevent the taskbar icons from being moved around",
+    "can you request claude review here as well like our superbrain layout works"
+  ]) assert.equal(choose(text), 'medium', text);
+});
+
+test('Investigation selects high', () => {
+  for (const text of [
+    "ok do a full audit of the auto effort rules",
+    "Audit all effort rules and check for regressions",
+    "It never crashed until I upgraded",
+    "Why does my laptop freeze every time I wake it?",
+    "The app keeps freezing and logging me out",
+    "The app keeps hanging after the update",
+    "Check the logs and figure out why the session ended"
+  ]) assert.equal(choose(text), 'high', text);
+});
+
+test('Low-risk wording selects low', () => {
+  for (const text of [
+    "Correct the heading of the security guide",
+    "Correct the capitalization in the authentication error message",
+    "No more crashes, thanks!",
+    "It no longer crashes",
+    "It hasn’t crashed since the fix",
+    "Explain what a crash course is"
+  ]) assert.equal(choose(text), 'low', text);
+});
+
+test('Retry after low selects high', () => {
+  for (const text of [
+    "same error",
+    "same issue again",
+    "auto effort isnt running correctly here again also",
+    "still getting the same error"
+  ]) assert.equal(choose(text, {previousEffort: 'low'}), 'high', text);
+});
+
+test('Continuation after high selects high', () => {
+  for (const text of [
+    "yes please",
+    "please do",
+    "please continue",
+    "continue please",
+    "sounds good, proceed"
+  ]) assert.equal(choose(text, {previousEffort: 'high'}), 'high', text);
+});
+
+test('Retry after high selects xhigh', () => {
+  for (const text of [
+    "same problem"
+  ]) assert.equal(choose(text, {previousEffort: 'high', previousFailed: true}), 'xhigh', text);
+});
+
+test('Diagnostic wording selects high', () => {
+  for (const text of [
+    "what is causing the deadlock in the queue worker?",
+    "correct the race condition in the payment worker"
+  ]) assert.equal(choose(text), 'high', text);
+});
+
+test('Risk wording selects ultra', () => {
+  for (const text of [
+    "what are the security vulnerabilities in our auth flow",
+    "correct the data corruption in the ledger migration"
+  ]) assert.equal(choose(text, {supportedEfforts: [...standard, 'max', 'ultra']}), 'ultra', text);
+});
+
+test('Routine wording selects medium', () => {
+  for (const text of [
+    "Add an authentication field to the User model",
+    "Review the wording in SECURITY.md",
+    "Add the same error handling to the parser",
+    "Use the same error message as the login page",
+    "Return the same error code for both endpoints",
+    "Fix the hanging indent",
+    "Implement Object.freeze on our config",
+    "Replace the architecture diagram PNG"
+  ]) assert.equal(choose(text), 'medium', text);
+});
+
+test('long pasted lines retain instructions and fence boundaries', () => {
+  const line = 'a'.repeat(3500);
+  assert.equal(choose(['See logs', line, 'Investigate the memory leak', line].join('\n')), 'high');
+  const block = 'a'.repeat(17000);
+  assert.equal(choose(['Rename this constant', '```', block, '```', block,
+    '```', 'Audit tenant isolation', '```'].join('\n')), 'low');
+});

@@ -112,6 +112,8 @@ test('an accepted low turn raises to medium on a build, once', async () => {
     await new Promise(resolve=>setImmediate(resolve));
   }
   assert.deepEqual(calls,[['turn/settings/update',{threadId:'t',turnId:'one',effort:'medium'}]]);
+  r.response({method:'turn/completed',params:{threadId:'t',turn:{id:'one',status:'completed'}}});
+  assert.equal((await r.request(prompt('continue'))).params.effort, 'medium');
 });
 
 test('accepted turns are recorded per chat and per turn without prompt text', async () => {
@@ -146,4 +148,74 @@ test('patch-free mode appends the selected effort to the saved user message', as
   assert.equal(params.effort, 'low');
   assert.deepEqual(params.input.slice(0, -1), message.params.input);
   assert.equal(params.input.at(-1).text.trim(), 'Effort: Low');
+});
+
+test('steering keeps active work at its highest accepted level and carries it forward', async () => {
+  const sent = [];
+  const router = createRouter({callServer: async (method, params) => {
+    if (method === 'model/list') return catalog;
+    sent.push(params.effort);
+    return {status: 'applied'};
+  }});
+  start(router, 't');
+  await router.request(prompt('Hi'));
+  router.response({id: 5, result: {turn: {id: 'one'}}});
+  for (const text of ['Diagnose a memory leak', 'thanks']) {
+    await router.request({...prompt(text, 't', {expectedTurnId: 'one'}), method: 'turn/steer'});
+  }
+  assert.deepEqual(sent, ['high', 'high']);
+  router.response({method: 'turn/completed', params: {threadId: 't', turn: {id: 'one', status: 'completed'}}});
+  assert.equal((await router.request(prompt('continue'))).params.effort, 'high');
+  assert.equal((await router.request(prompt('Define a mutex'))).params.effort, 'low');
+});
+
+test('build recognition ignores cleanup, dry runs and shell comments', () => {
+  const {isBuild} = require('../build-command.cjs');
+  for (const command of ['npm build', 'make clean', 'make -C ui clean', 'make -j 4 clean', 'make --dry-run', 'make -n', 'echo ok # comment; make'])
+    assert.equal(isBuild(command), false, command);
+  for (const command of ['npm --prefix ui run build', 'pnpm -C ui build', 'bun run build',
+    'git commit -m "#123 fix" && make', 'make clean all', 'echo ok # skip\nmake'])
+    assert.equal(isBuild(command), true, command);
+});
+
+test('a late steer reply cannot resurrect a finished turn without cached settings', async () => {
+  let router;
+  const updated = [];
+  router = createRouter({callServer: async (method, params) => {
+    if (method === 'model/list') return catalog;
+    updated.push(params.turnId);
+    router.response({method: 'turn/completed', params: {
+      threadId: 't', turn: {id: params.turnId, status: 'completed'},
+    }});
+    return {status: 'applied'};
+  }, labelTurns: true});
+  start(router, 't');
+  for (const expectedTurnId of ['first', 'first', 'second']) {
+    const steer = {...prompt('Diagnose a memory leak', 't', {expectedTurnId}), method: 'turn/steer'};
+    assert.equal(await router.request(steer), steer);
+  }
+  assert.deepEqual(updated, ['first', 'second']);
+});
+
+test('a steer waits for an in-flight build upgrade before choosing its floor', async () => {
+  const sent = [];
+  let confirm;
+  const router = createRouter({callServer: async (method, params) => {
+    if (method === 'model/list') return catalog;
+    sent.push(params.effort);
+    if (sent.length === 1) await new Promise(resolve => { confirm = resolve; });
+    return {status: 'applied'};
+  }});
+  start(router, 't');
+  await router.request(prompt('Hi'));
+  router.response({id: 5, result: {turn: {id: 'one'}}});
+  router.response({method: 'item/started', params: {
+    threadId: 't', turnId: 'one', item: {type: 'commandExecution', command: 'make'},
+  }});
+  const steer = router.request({...prompt('thanks', 't', {expectedTurnId: 'one'}), method: 'turn/steer'});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(sent, ['medium']);
+  confirm();
+  await steer;
+  assert.deepEqual(sent, ['medium', 'medium']);
 });
