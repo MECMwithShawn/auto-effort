@@ -23,6 +23,16 @@ def bounds(im):
                 # Composer toolbar includes the round send/mic button on its right.
                 return l-9,t,r+9,b
 
+def has_composer_toolbar(im, box):
+    import re
+    left, top, right, bottom = box
+    toolbar = im.crop((left, max(top, bottom - 52), right, bottom))
+    buf = io.BytesIO()
+    toolbar.resize((toolbar.width * 2, toolbar.height * 2)).save(buf, 'PNG')
+    text = subprocess.check_output(['tesseract', 'stdin', 'stdout', '--psm', '11'],
+                                  input=buf.getvalue(), stderr=subprocess.DEVNULL, timeout=3).decode()
+    return bool(re.search(r'full\s*access|default\s*permissions|gpt\s*[-–]?\s*\d', text, re.I))
+
 def thread_effort(im):
     header=im.crop((0,35,im.width,92)).resize((im.width*2,114))
     buf=io.BytesIO(); header.save(buf,'PNG')
@@ -50,7 +60,7 @@ if __name__=='__main__':
                 w=mapped[0] if len(mapped)==1 else ''
             if w:
                 im=screenshot(w); box=bounds(im)
-                if box:
+                if box and has_composer_toolbar(im, box):
                     effort=thread_effort(im) or 'pending'
                     value=' '.join(map(str,(w,*box,effort)))
         except (OSError,ValueError,KeyError,subprocess.SubprocessError): pass
