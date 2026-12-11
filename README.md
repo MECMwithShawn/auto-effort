@@ -165,14 +165,58 @@ windows easy to spot. Installing auto-effort installs it too. To remove only the
 
 [Window Badge guide](window-badge/README.md)
 
+## Multi-model runs
+
+When Claude hands work to Codex or a local model, the Claude banners say so. The
+Window Badge band and the [Linux top banner](window-badge/README.md#banner-at-the-top-of-the-window-linux)
+add a green segment, such as `⇄ CODEX · medium · reviewing 0.14.1` or
+`⇄ LOCAL · qwen3:8b · wording pass`, with `+N` while more runs are going. It goes away when
+the last run ends. [ORCHESTRATION.md](ORCHESTRATION.md) says when each model is used. These scripts are for Linux and other POSIX systems.
+
+| Script | What it does |
+| --- | --- |
+| `codex/exec-auto [codex exec options...] "<prompt>"` | Picks the effort with the local classifier (`codex/policy.cjs`, no tokens), asks you first, then runs `codex exec -c model_reasoning_effort=<effort>`. An explicit `-c model_reasoning_effort=...` is kept. |
+| `multimodel/local-run <model> [ollama run options...] "<prompt>"` | Runs `ollama run`. Local runs are free, so it does not ask. |
+| `multimodel/desk test <repo> [cargo test args...]`, `desk ollama <model> "<prompt>"` | Runs a long `cargo test`, or a local model, on another machine over SSH (see below). |
+| `multimodel/status start\|stop\|list\|run` | Writes one `<pid>.json` per run to `${XDG_RUNTIME_DIR:-/tmp}/multimodel` and removes it when the run ends, also on SIGTERM, SIGINT or SIGHUP. Readers skip files whose process is gone. |
+
+The prompt comes last in both scripts.
+
+**Install.** None of this is part of the normal install. To put the scripts on your PATH, run `multimodel/install`. It links `codex-exec-auto`, `desk` and `multimodel-local` into `~/.local/bin` (or `BIN_DIR`) and reports anything missing: codex, node, `notify-send`, ssh, rsync, git and ollama. A file already there is kept as `<name>.bak`. `multimodel/install --uninstall` removes the links. The banner segment needs no install step; it comes with Window Badge and the Linux top banner.
+
+**Approval.** Before each Codex run a desktop notification reads “Claude wants to run Codex (*effort*): *task*” with **Allow** and **Deny**. Deny, closing it, no answer within 120 seconds, no display, or no notification service all count as no: `exec-auto` exits with status 3 and Codex does not start. It needs a `notify-send` with `--action` and `--wait`, as in libnotify 0.8.
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `AUTO_EFFORT_NODE` | `node` on PATH, then `/usr/lib/chatgpt/resources/node` | Node.js that runs the classifier |
+| `AUTO_EFFORT_LEVELS` | `low,medium,high,xhigh,ultra` | Efforts the model offers; the classifier picks from these |
+| `MULTIMODEL_TASK` | the first 60 characters of the prompt | Label in the notification and on the banners |
+| `MULTIMODEL_APPROVE` | unset | `yes` skips the notification, for tests and CI only |
+| `MULTIMODEL_APPROVE_TIMEOUT` | `120` | Seconds to wait for an answer |
+| `MULTIMODEL_PID` | the caller of `status start` | Process a recorded run belongs to |
+| `OLLAMA` | `ollama` on PATH, then `/usr/local/bin/ollama` | ollama program for `local-run` |
+
+**A second machine.** `multimodel/desk` hands long jobs to another computer over SSH, so this one stays free, and shows them as `⇄ DESK · cargo test · <repo>` or `⇄ DESK · <model> · <task>`.
+
+- `desk sync <repo>` copies only the files git tracks, with rsync. Untracked and ignored files stay here, and tracked paths that look like secrets (`vault`, `keyring`, `secret`, `.env`, key and credential files) are skipped and listed.
+- `desk test <repo> [args...]` syncs, then runs `cargo test` there, detached so a dropped connection does not stop it, and prints its output until it ends. It exits with cargo's status. It uses rustup's `~/.cargo/bin` before the system Rust, and its own build folder per repo.
+- `desk ollama <model> "<prompt>"` runs a model on the other machine's GPU. It is free, so it does not ask.
+- `desk status`, `desk log <repo>` and `desk clean [<repo>]` show jobs and disk, print a job's whole log, and delete build folders.
+
+Everything goes under `~/worker` there; nothing else is installed. `--wan` uses the host `home-desktop-wan` instead of `home-desktop` (your SSH aliases), or set `DESK_HOST`. Build folders are kept under `DESK_CAP_GB` (15), least recently used deleted first, and a test does not start with less than `DESK_MIN_FREE_GB` (15) free.
+
+Tests: `node --test codex/tests/exec-auto.test.cjs multimodel/tests/*.test.cjs` (Codex Desktop's `/usr/lib/chatgpt/resources/node` works too) and `claude plugin test window-badge`. They use stand-in programs, so nothing reaches a model.
+
 ## Repository layout
 
 | Path | Contents |
 | --- | --- |
 | [`claude/`](claude/) | The Claude Code plugin: hooks module, test, and guide |
-| [`codex/`](codex/) | Windows and Linux desktop launchers, shared routing code, tests, and setup guide |
+| [`codex/`](codex/) | Windows and Linux desktop launchers, shared routing code, `exec-auto`, tests, and setup guide |
+| [`multimodel/`](multimodel/) | Run records for the banners, `local-run`, `desk`, `install`, and their tests |
 | [`window-badge/`](window-badge/) | Companion banner plugin for Claude Code |
 | [`.claude-plugin/`](.claude-plugin/) | Marketplace file that makes `/plugin install` work from this repository |
+| [`ORCHESTRATION.md`](ORCHESTRATION.md) | How Claude uses Codex and local models |
 
 The Codex CLI wrapper for Windows lives in its own repository,
 [codex-auto-effort](https://github.com/MECMwithShawn/codex-auto-effort).

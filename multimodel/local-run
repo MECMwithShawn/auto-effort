@@ -1,0 +1,44 @@
+#!/bin/sh
+# `ollama run` on a local model, shown on the Claude banners while it runs.
+# Local runs cost nothing, so there is no approval prompt.
+#
+# Usage: local-run <model> [ollama run options...] "<prompt>"    (the prompt comes last)
+#
+#   MULTIMODEL_TASK   label for the banner (default: the prompt's start)
+#   OLLAMA            the ollama program (default: ollama on PATH, else /usr/local/bin/ollama)
+set -eu
+
+self=$0
+while [ -h "$self" ]; do
+    link=$(readlink -- "$self")
+    case $link in
+        /*) self=$link ;;
+        *) self=$(dirname -- "$self")/$link ;;
+    esac
+done
+here=$(cd -P -- "$(dirname -- "$self")" && pwd -P)
+
+if [ "$#" -lt 2 ]; then
+    sed -n '5s/^# //p' "$self" >&2
+    exit 2
+fi
+model=$1
+shift
+for prompt; do :; done
+
+ollama=${OLLAMA:-}
+if [ -z "$ollama" ]; then
+    if command -v ollama >/dev/null 2>&1; then
+        ollama=ollama
+    elif [ -x /usr/local/bin/ollama ]; then
+        ollama=/usr/local/bin/ollama
+    else
+        echo "local-run: ollama is not installed." >&2
+        exit 127
+    fi
+fi
+
+task=$(printf '%s' "${MULTIMODEL_TASK:-$prompt}" | tr '\n\r\t' '   ' |
+    sed -e 's/^  *//' -e 's/  *$//' -e 's/^\(.\{60\}\).*/\1/')
+
+exec "$here/status" run LOCAL "$model" - "$task" -- "$ollama" run "$model" "$@"

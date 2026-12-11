@@ -1,0 +1,254 @@
+#!/bin/sh
+# Long jobs on the home desktop over SSH, shown on the Claude banners while they run:
+# `cargo test` on a code-only copy of a repo, or a local Ollama model on its GPU.
+#
+# Usage: desk [--wan] sync|test|ollama|status|log|clean ...
+#   desk sync <repo-dir>                       copy the repo's git-tracked files over
+#   desk test <repo-dir> [cargo test args...]  sync, then run cargo test there and wait
+#   desk ollama <model> "<prompt>"             run a model on the desktop (free, no prompt)
+#   desk status                                jobs, build-folder size, free disk, loaded models
+#   desk log <name>                            the whole log of a repo's last test job
+#   desk clean [<name>]                        delete one repo's build folder, or all of them
+#
+#   --wan            reach the desktop through the relay (host home-desktop-wan)
+#   DESK_HOST        ssh host (default home-desktop)
+#   DESK_SSH         ssh program (default ssh)
+#   DESK_CAP_GB      build folders on the desktop are kept under this (default 15)
+#   DESK_MIN_FREE_GB a test does not start with less free disk (default 15)
+#   MULTIMODEL_TASK  label for the banner
+#
+# Only files git tracks are sent; untracked and ignored files never leave this
+# machine, and tracked paths that look like secrets (vault, keyring, secret, .env,
+# keys, credentials) are skipped too. Everything lives in ~/worker on the desktop.
+set -eu
+
+self=$0
+while [ -h "$self" ]; do
+    link=$(readlink -- "$self")
+    case $link in
+        /*) self=$link ;;
+        *) self=$(dirname -- "$self")/$link ;;
+    esac
+done
+here=$(cd -P -- "$(dirname -- "$self")" && pwd -P)
+self=$here/${self##*/}
+status="$here/status"
+
+die() { echo "desk: $*" >&2; exit 2; }
+usage() { sed -n '5,11s/^# \{0,1\}//p' "$self" >&2; exit 2; }
+
+if [ "${1:-}" = --wan ]; then
+    DESK_HOST=${DESK_HOST:-home-desktop-wan}
+    shift
+fi
+host=${DESK_HOST:-home-desktop}
+ssh=${DESK_SSH:-ssh}
+export DESK_HOST="$host"
+
+# One argument, quoted for the remote shell.
+q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+
+# Paths never sent, even when git tracks them (extended regex, any case).
+DENY='(^|/)(\.env(\.[^/]*)?|[^/]*\.(pem|key|p12|pfx|kdbx|keystore|jks|gpg|age|ppk)|id_(rsa|dsa|ecdsa|ed25519)[^/]*|\.netrc|\.npmrc|\.pypirc|\.git-credentials|credentials[^/]*)$|vault|keyring|secret'
+
+# The part that runs on the desktop, sent on standard input each time: nothing
+# is installed there beyond ~/worker.
+REMOTE='set -eu
+mkdir -p "$HOME/worker/src" "$HOME/worker/target" "$HOME/worker/jobs"
+cd "$HOME/worker"
+ollama_bin() {
+    if [ -x "$HOME/.local/opt/ollama/bin/ollama" ]; then echo "$HOME/.local/opt/ollama/bin/ollama"
+    else command -v ollama || { echo "desk: ollama is not installed on the desktop" >&2; exit 127; }; fi
+}
+running() { [ -f "jobs/$1.pid" ] && kill -0 "$(cat "jobs/$1.pid")" 2>/dev/null; }
+cmd=$1; shift
+case $cmd in
+start)
+    name=$1 cap=$2 minfree=$3; shift 3
+    if running "$name"; then echo "desk: a test job for $name is already running (desk status)" >&2; exit 5; fi
+    cap_kb=$((cap * 1048576))
+    # Over the cap: delete the other repos build folders, least recently used first.
+    for t in $(ls -1tr target); do
+        [ "$(du -sk target | cut -f1)" -gt "$cap_kb" ] || break
+        [ "$t" = "$name" ] && continue
+        echo "desk: build folders are over $cap GB; deleting target/$t" >&2
+        rm -rf "target/$t"
+    done
+    if [ "$(du -sk target | cut -f1)" -gt "$cap_kb" ]; then
+        echo "desk: target/$name alone is over $cap GB; deleting it for a clean build" >&2
+        rm -rf "target/$name"
+    fi
+    free=$(df -Pk . | awk "NR==2 { print int(\$4 / 1048576) }")
+    if [ "$free" -lt "$minfree" ]; then
+        echo "desk: only $free GB free on the desktop (need $minfree); nothing started" >&2
+        exit 6
+    fi
+    rm -f "jobs/$name.exit"
+    # Detached, so a dropped connection does not stop it; rustup cargo first on PATH.
+    setsid nohup sh -c '\''n=$1; shift; code=0
+        (cd "src/$n" && PATH="$HOME/.cargo/bin:$PATH" CARGO_TARGET_DIR="$HOME/worker/target/$n" exec nice -n 10 cargo test "$@") || code=$?
+        echo "$code" > "jobs/$n.exit.tmp" && mv -f "jobs/$n.exit.tmp" "jobs/$n.exit"'\'' desk-job "$name" "$@" \
+        > "jobs/$name.log" 2>&1 < /dev/null &
+    echo $! > "jobs/$name.pid"
+    ;;
+attach)
+    name=$1 from=$2
+    [ -f "jobs/$name.pid" ] || { echo "desk: no job for $name" >&2; exit 4; }
+    tail -n "$from" -f --pid="$(cat "jobs/$name.pid")" "jobs/$name.log" 2>/dev/null || true
+    if [ -f "jobs/$name.exit" ]; then exit "$(cat "jobs/$name.exit")"; fi
+    echo "desk: the job for $name stopped without an exit status" >&2
+    exit 1
+    ;;
+status)
+    for p in jobs/*.pid; do
+        [ -f "$p" ] || continue
+        n=${p##*/}; n=${n%.pid}
+        if running "$n"; then s=running
+        elif [ -f "jobs/$n.exit" ]; then s="finished, exit $(cat "jobs/$n.exit")"
+        else s=stopped; fi
+        echo "test $n: $s"
+    done
+    echo "build folders: $(du -sh target | cut -f1)"
+    echo "free disk: $(df -Ph . | awk "NR==2 { print \$4 }")"
+    "$(ollama_bin)" ps
+    ;;
+log)
+    cat "jobs/$1.log"
+    ;;
+clean)
+    if [ "$#" -ge 1 ]; then
+        if running "$1"; then echo "desk: $1 is running" >&2; exit 5; fi
+        rm -rf "target/$1"
+    else
+        for t in target/*; do
+            [ -e "$t" ] || continue
+            n=${t#target/}
+            if running "$n"; then echo "desk: kept target/$n, its job is running" >&2; else rm -rf "$t"; fi
+        done
+    fi
+    echo "build folders: $(du -sh target | cut -f1)"
+    ;;
+ollama)
+    # Not from standard input: that is this script, and ollama would read it as prompt.
+    exec "$(ollama_bin)" run "$@" < /dev/null
+    ;;
+esac'
+
+# Runs the remote part with the given (already quoted) arguments.
+remote() {
+    printf '%s\n' "$REMOTE" | "$ssh" -o BatchMode=yes -o ConnectTimeout=10 "$host" "sh -s $*"
+}
+
+valid_name() {
+    case $1 in '' | *[!A-Za-z0-9._-]* | .*) return 1 ;; esac
+}
+
+# Copies the git-tracked files of the repo holding $1; sets $name.
+sync_repo() {
+    top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) || die "$1 is not in a git repository"
+    name=$(printf '%s' "${top##*/}" | tr -c 'A-Za-z0-9._-' '_')
+    valid_name "$name" || name="repo_$name"
+    filter=$(mktemp "${TMPDIR:-/tmp}/desk-filter.XXXXXX")
+    skipped=$(mktemp "${TMPDIR:-/tmp}/desk-skipped.XXXXXX")
+    trap 'rm -f "$filter" "$skipped"' EXIT
+    echo '+ */' >"$filter"
+    # NUL-separated, so git does not quote names; a newline in a name becomes \001 and is left out.
+    soh=$(printf '\001')
+    git -C "$top" ls-files -z | tr '\n\000' '\001\n' | while IFS= read -r file; do
+        case $file in
+            *"$soh"* | *'*'* | *'?'* | *'['* | *'\'*) echo "$file (name)" >>"$skipped"; continue ;;
+        esac
+        if printf '%s\n' "$file" | grep -qiE "$DENY"; then
+            echo "$file" >>"$skipped"
+            continue
+        fi
+        [ -e "$top/$file" ] || [ -h "$top/$file" ] || continue
+        printf '+ /%s\n' "$file" >>"$filter"
+    done
+    echo '- *' >>"$filter"
+    if [ -s "$skipped" ]; then
+        echo "desk: not sent (looks like a secret, or a name rsync cannot match):" >&2
+        sed 's/^/  /' "$skipped" >&2
+    fi
+    "$ssh" -o BatchMode=yes -o ConnectTimeout=10 "$host" "mkdir -p worker/src/$name" ||
+        die "cannot reach $host over ssh"
+    rsync -a --delete --delete-excluded --prune-empty-dirs \
+        -e "$ssh -o BatchMode=yes -o ConnectTimeout=10" \
+        --filter="merge $filter" "$top/" "$host:worker/src/$name/"
+    rm -f "$filter" "$skipped"
+    trap - EXIT
+    echo "desk: $top -> $host:worker/src/$name" >&2
+}
+
+# Follows a test job's log until it ends, through dropped connections; exits with its status.
+attach() {
+    name=$1 from=+1 tries=0
+    while :; do
+        code=0
+        remote attach "$(q "$name")" "$(q "$from")" || code=$?
+        [ "$code" -eq 255 ] || exit "$code"
+        tries=$((tries + 1))
+        [ "$tries" -le 30 ] || die "lost $host; the job keeps running there (desk status, desk log $name)"
+        echo "desk: connection to $host lost; trying again in 10 s (lines in between: desk log $name)" >&2
+        sleep 10
+        from=0
+    done
+}
+
+[ "$#" -ge 1 ] || usage
+command=$1
+shift
+case $command in
+    sync)
+        [ "$#" -eq 1 ] || usage
+        sync_repo "$1"
+        ;;
+    test)
+        [ "$#" -ge 1 ] || usage
+        top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) || die "$1 is not in a git repository"
+        task=${MULTIMODEL_TASK:-${top##*/}}
+        # On the banner from the start, sync included.
+        if [ -x "$status" ]; then
+            exec "$status" run DESK "cargo test" - "$task" -- "$self" _test "$@"
+        fi
+        exec "$self" _test "$@"
+        ;;
+    _test)
+        sync_repo "$1"
+        shift
+        args="$(q "$name") $(q "${DESK_CAP_GB:-15}") $(q "${DESK_MIN_FREE_GB:-15}")"
+        for arg; do args="$args $(q "$arg")"; done
+        remote start "$args"
+        attach "$name"
+        ;;
+    ollama)
+        [ "$#" -eq 2 ] || usage
+        case $1 in '' | *[!A-Za-z0-9._:/-]*) die "not a model name: $1" ;; esac
+        task=$(printf '%s' "${MULTIMODEL_TASK:-$2}" | tr '\n\r\t' '   ' |
+            sed -e 's/^  *//' -e 's/  *$//' -e 's/^\(.\{60\}\).*/\1/')
+        if [ -x "$status" ]; then
+            exec "$status" run DESK "$1" - "$task" -- "$self" _ollama "$1" "$2"
+        fi
+        remote ollama "$(q "$1")" "$(q "$2")"
+        ;;
+    _ollama)
+        remote ollama "$(q "$1")" "$(q "$2")"
+        ;;
+    status)
+        remote status
+        ;;
+    log)
+        [ "$#" -eq 1 ] && valid_name "$1" || usage
+        remote log "$(q "$1")"
+        ;;
+    clean)
+        [ "$#" -le 1 ] || usage
+        if [ "$#" -eq 1 ]; then
+            valid_name "$1" || die "not a repo name: $1"
+            remote clean "$(q "$1")"
+        else
+            remote clean
+        fi
+        ;;
+    *) usage ;;
+esac

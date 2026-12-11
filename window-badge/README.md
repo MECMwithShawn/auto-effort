@@ -3,7 +3,13 @@
 A small companion mod for Claude Code: a **✻ C L A U D E ✻** banner above the
 prompt box, drawn as coral lettering in a thin coral outline with no fill, so a
 Claude window is easy to tell apart from Codex or other agent windows at a
-glance. It changes nothing else.
+glance.
+
+While Claude has Codex or a local model at work, the banner adds a green
+segment such as `⇄ CODEX · medium · reviewing 0.14.1`, with `+N` for further
+runs. It reads the run records that `codex/exec-auto` and
+`multimodel/local-run` write, every two seconds. See
+[Multi-model runs](../README.md#multi-model-runs).
 
 ## Install
 
@@ -25,7 +31,10 @@ Claude Code has no plugin slot at the top of the window, so the top banner is a
 separate small program for the Claude desktop app on Linux. It draws the same
 outlined banner at the top centre of each Claude window. The app is not
 changed: the banner is its own click-through window that the desktop keeps
-above Claude, and it never takes keyboard focus.
+above Claude, and it never takes keyboard focus. It shows the same green
+segment for multi-model runs beside the coral banner, up to 760 pixels wide in
+all, and writes each change to its journal
+(`journalctl --user -u claude-top-banner`).
 
 It needs Claude running as an X11 or XWayland window, plus `gcc` and the cairo
 and X11 development packages (on Debian or Ubuntu:
@@ -49,4 +58,4 @@ To use only the top banner there, disable this plugin with
 
 ## Change the colour
 
-Edit `CORAL` in `hooks/register.tsx`. For the Linux top banner, edit the colour values in `linux/banner.c` and run the installer again.
+Edit `CORAL` or `GREEN` in `hooks/register.tsx`. For the Linux top banner, edit the colour values in `linux/banner.c` and run the installer again.
