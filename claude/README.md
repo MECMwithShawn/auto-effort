@@ -34,7 +34,8 @@ auto effort: high
 - Shows every decision in the status line beneath the composer
 - `/auto-effort log` lists recent decisions, what decided each, and what the turn cost
 - `/auto-effort off` hands control back to the session's own level
-- Leaves slash commands, skills, and subagents on their own settings
+- Rates the text of a `/goal` like a typed prompt, and labels it `(goal)`
+- Leaves other slash commands, skills, and subagents on their own settings
 
 ## Requirements
 
@@ -194,6 +195,7 @@ Resume automatic selection:
 | Routine feature, routine bug, tests, configuration, documents | `medium` |
 | Root-cause hunt, concurrency, security, architecture, a fix that failed | `high` |
 | Short follow-up such as "ok, do it" | Same as the turn before, at least `medium` |
+| `/goal` followed by a description of the work | Rated on that description; one level for the whole goal |
 | Two failed Bash tool calls in one turn | The next prompt starts one step higher; the running turn keeps its level |
 
 Obvious quick questions are decided by local rules with no model call. For
@@ -231,6 +233,10 @@ medium, and the status line adds **(follow-up)**.
   when a build starts or a command fails: Claude Code does not send a changed
   level on later requests of the same turn on models that take effort per
   message. The status line then reads `(next prompt one step higher)`.
+- A goal gets one level, chosen from its text when you set it, and keeps it
+  until the goal ends. The plugin does not pick a new level for each step of
+  a goal, and it never goes above `high`: for a goal you want at a higher
+  level, run `/auto-effort off` first and set the level yourself.
 - The log reports the level the plugin put on each request. A limit set by you
   or your organization can lower it afterwards, and the plugin cannot read
   that final value back for the main conversation.

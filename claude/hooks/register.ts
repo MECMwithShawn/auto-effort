@@ -13,6 +13,8 @@ const DEFAULT_LEVEL: Level = 'medium'
 const CEILING: Level = 'high'
 /** Failed shell commands in one turn before the next prompt goes up one step. */
 const FAILURES_TO_ESCALATE = 2
+/** Shortest /goal text that is rated; shorter (such as "/goal clear") is left alone. */
+const GOAL_MIN_LENGTH = 20
 /** How many decisions `/auto-effort log` keeps, in memory only. */
 const LOG_SIZE = 20
 // --------------------------------------------------------------------------
@@ -219,8 +221,15 @@ export const register: Register = on => {
       return next(e)
     }
 
-    // A slash command or skill names its own effort: leave that turn alone.
-    if (e.command !== undefined) {
+    // /goal starts long work described in its arguments: rate that text like
+    // a typed prompt. The level then holds for the whole goal.
+    const goal =
+      e.command?.name === 'goal' && e.command.args.trim().length >= GOAL_MIN_LENGTH
+        ? e.command.args
+        : undefined
+
+    // Any other slash command or skill names its own effort: leave that turn alone.
+    if (e.command !== undefined && goal === undefined) {
       level = undefined
       show($)
 
@@ -232,7 +241,13 @@ export const register: Register = on => {
       return next(e)
     }
 
-    let rated = clamp(await rate($, e.text))
+    const text = goal ?? e.text
+    let rated = clamp(await rate($, text))
+
+    if (goal !== undefined) {
+      why = ' (goal)'
+      source = `${source}, /goal text`
+    }
 
     if (hadTrouble) {
       rated = raise(rated)
@@ -252,7 +267,7 @@ export const register: Register = on => {
     }
 
     log.push({
-      prompt: e.text.trim().replace(/\s+/g, ' ').slice(0, 48),
+      prompt: text.trim().replace(/\s+/g, ' ').slice(0, 48),
       picked: level,
       source,
       sent: [],

@@ -83,10 +83,20 @@ test('the level rated for a prompt is the effort its request carries', async ($,
   expect(await step()).toBe('medium')
   await $.prompt.submit({ text: 'Now also package the fonts folder in that script' })
   expect(await step()).toBe('high')
+  // A /goal is rated on its text; other slash commands are left alone.
+  rating = 'high'
+  await $.prompt.submit({
+    text: '/goal Produce the full tutorial video and review it end to end',
+    command: { name: 'goal', args: 'Produce the full tutorial video and review it end to end' },
+  })
+  expect(await step()).toBe('high')
+  await $.prompt.submit({ text: '/compact', command: { name: 'compact', args: '' } })
+  expect(await step()).toBe('medium')
   // The log names each decision, what decided it, and what was sent.
   const shown = await $.command.run({ command: 'auto-effort', args: 'log' })
   expect(shown.text).toContain('"what is a symlink?"')
   expect(shown.text).toContain('picked low (quick-question rule); sent low; session was medium')
   expect(shown.text).toContain('2 failed commands, next prompt raised')
   expect(shown.text).toContain('raised after failures); sent high')
+  expect(shown.text).toContain('/goal text); sent high')
 })
