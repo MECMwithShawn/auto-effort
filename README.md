@@ -67,6 +67,8 @@ the request is built can.
 - **You stay in control.** `/auto-effort on` and `/auto-effort off` switch it,
   `/auto-effort` shows its status, and `/auto-effort log` shows what it chose
   and why.
+- **Goals step by step.** In Claude Code, `/auto-goal <what you want>` runs a
+  goal as separate steps, each at its own effort level.
 
 Two limits to know:
 
@@ -177,7 +179,7 @@ the last run ends. [ORCHESTRATION.md](ORCHESTRATION.md) says when each model is 
 
 | Script | What it does |
 | --- | --- |
-| `codex/exec-auto [codex exec options...] "<prompt>"` | Picks the effort with the local classifier (`codex/policy.cjs`, no tokens), asks you first, then runs `codex exec -c model_reasoning_effort=<effort>`. An explicit `-c model_reasoning_effort=...` is kept. |
+| `codex/exec-auto [codex exec options...] "<prompt>"` | Picks the effort with the local classifier (`codex/policy.cjs`, no tokens), asks you first, then runs `codex exec -c model_reasoning_effort=<effort>`. An explicit `-c model_reasoning_effort=...` is kept. Runs at standard speed whatever `~/.codex/config.toml` says, unless you pass `-c service_tier=...`. |
 | `multimodel/local-run <model> [ollama run options...] "<prompt>"` | Runs `ollama run`. Local runs are free, so it does not ask. |
 | `multimodel/desk test <repo> [cargo test args...]`, `desk ollama <model> "<prompt>"` | Runs a long `cargo test`, or a local model, on another machine over SSH (see below). |
 | `multimodel/status start\|stop\|list\|run` | Writes one `<pid>.json` per run to `${XDG_RUNTIME_DIR:-/tmp}/multimodel` and removes it when the run ends, also on SIGTERM, SIGINT or SIGHUP. Readers skip files whose process is gone. |
@@ -186,7 +188,7 @@ The prompt comes last in both scripts.
 
 **Install.** None of this is part of the normal install. To put the scripts on your PATH, run `multimodel/install`. It links `codex-exec-auto`, `desk` and `multimodel-local` into `~/.local/bin` (or `BIN_DIR`) and reports anything missing: codex, node, `notify-send`, ssh, rsync, git and ollama. A file already there is kept as `<name>.bak`. `multimodel/install --uninstall` removes the links. The banner segment needs no install step; it comes with Window Badge and the Linux top banner.
 
-**Approval.** Before each Codex run a desktop notification reads “Claude wants to run Codex (*effort*): *task*” with **Allow** and **Deny**. Deny, closing it, no answer within 120 seconds, no display, or no notification service all count as no: `exec-auto` exits with status 3 and Codex does not start. It needs a `notify-send` with `--action` and `--wait`, as in libnotify 0.8.
+**Approval.** Before each Codex run a desktop notification reads “Claude wants to run Codex (*effort*, *speed* speed): *task*” with **Allow** and **Deny**. Deny, closing it, no answer within 120 seconds, no display, or no notification service all count as no: `exec-auto` exits with status 3 and Codex does not start. It needs a `notify-send` with `--action` and `--wait`, as in libnotify 0.8.
 
 | Variable | Default | Effect |
 | --- | --- | --- |

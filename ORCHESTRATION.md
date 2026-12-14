@@ -13,6 +13,7 @@ Claude leads the work. Other models give a second read or a cheap check. They do
 
 - **Ask the owner before each paid run.** `codex/exec-auto` asks with a desktop Allow/Deny prompt, and no answer counts as no. `MULTIMODEL_APPROVE=yes` is for tests and CI only.
 - **Local runs need no approval.** Use `multimodel/local-run`, or `multimodel/desk ollama` for the desktop's bigger GPU.
+- **Standard speed only.** Codex's Fast speed (`service_tier = "priority"`) uses more of the plan. The desktop app's Fast switch writes it to `~/.codex/config.toml`, where every `codex exec` picks it up. `codex/exec-auto` passes `-c service_tier="default"` on each run and names the speed in its prompt. Never pass `service_tier=priority`.
 - **The classifier picks the effort**, never the config default. `codex/exec-auto` does this with `codex/policy.cjs`. Pass an explicit `-c model_reasoning_effort=...` only for a stated reason.
 
 ## Visibility
