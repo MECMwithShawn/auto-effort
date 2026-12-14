@@ -95,11 +95,11 @@ test('the classifier picks the effort and codex gets it', async t => {
   assert.equal(result.code, 0, result.stderr);
   assert.match(result.stderr, /exec-auto: effort=high/);
   assert.deepEqual(lines(read('codex.args')),
-    ['exec', '-c', 'model_reasoning_effort=high', '--json', 'Trace a memory leak in the image worker.']);
+    ['exec', '-c', 'model_reasoning_effort=high', '-c', 'service_tier="default"', '--json', 'Trace a memory leak in the image worker.']);
 
   result = await execute(['Define a mutex.'], approved);
   assert.equal(result.code, 0, result.stderr);
-  assert.deepEqual(lines(read('codex.args')), ['exec', '-c', 'model_reasoning_effort=low', 'Define a mutex.']);
+  assert.deepEqual(lines(read('codex.args')), ['exec', '-c', 'model_reasoning_effort=low', '-c', 'service_tier="default"', 'Define a mutex.']);
 
   // The strongest level the model offers, from AUTO_EFFORT_LEVELS.
   result = await execute(['Plan a production database migration with rollback.'],
@@ -119,13 +119,13 @@ test('an explicit effort is kept and needs no classifier', async t => {
   let result = await execute(['-c', 'model_reasoning_effort=xhigh', 'Define a mutex.'], approved);
   assert.equal(result.code, 0, result.stderr);
   assert.match(result.stderr, /effort=xhigh/);
-  assert.deepEqual(lines(read('codex.args')), ['exec', '-c', 'model_reasoning_effort=xhigh', 'Define a mutex.']);
+  assert.deepEqual(lines(read('codex.args')), ['exec', '-c', 'service_tier="default"', '-c', 'model_reasoning_effort=xhigh', 'Define a mutex.']);
   assert.match(read('codex.status'), /"effort":"xhigh"/);
 
   result = await execute(['--config=model_reasoning_effort="high"', '-m', 'gpt-5-codex', 'Define a mutex.'], approved);
   assert.equal(result.code, 0, result.stderr);
   assert.deepEqual(lines(read('codex.args')),
-    ['exec', '--config=model_reasoning_effort="high"', '-m', 'gpt-5-codex', 'Define a mutex.']);
+    ['exec', '-c', 'service_tier="default"', '--config=model_reasoning_effort="high"', '-m', 'gpt-5-codex', 'Define a mutex.']);
   assert.match(read('codex.status'), /"model":"gpt-5-codex","effort":"high"/);
 
   // Without an explicit effort, a missing node is an error before anything runs.
@@ -143,12 +143,12 @@ test('Allow runs codex; the prompt names the effort and the task', async t => {
   assert.ok(asked.includes('--action=allow=Allow'));
   assert.ok(asked.includes('--action=deny=Deny'));
   assert.ok(asked.includes('--wait'));
-  assert.ok(asked.includes('Claude wants to run Codex (low): Define a mutex.'), asked.join('\n'));
+  assert.ok(asked.includes('Claude wants to run Codex (low, standard speed): Define a mutex.'), asked.join('\n'));
   assert.ok(read('codex.args'));
 
   // MULTIMODEL_TASK labels the run; a long prompt is cut to 60 characters.
   result = await execute(['Define a mutex.'], { ...env, MULTIMODEL_TASK: 'reviewing 0.14.1' });
-  assert.ok(lines(read('notify.args')).includes('Claude wants to run Codex (low): reviewing 0.14.1'));
+  assert.ok(lines(read('notify.args')).includes('Claude wants to run Codex (low, standard speed): reviewing 0.14.1'));
   assert.match(read('codex.status'), /"task":"reviewing 0.14.1"/);
 
   const long = `Explain ${'é'.repeat(80)}`;
