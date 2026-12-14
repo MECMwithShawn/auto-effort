@@ -11,6 +11,9 @@
 #   MULTIMODEL_APPROVE_TIMEOUT seconds to wait for an answer (default 120)
 #
 # An explicit `-c model_reasoning_effort=...` is kept and no classifier runs.
+# Runs at standard speed whatever ~/.codex/config.toml says (the desktop app's
+# Fast switch writes `service_tier = "priority"` there, which costs more usage);
+# an explicit `-c service_tier=...` is kept.
 # Deny, no answer in time, no display or no notification service: exit 3, Codex not run.
 set -eu
 
@@ -32,24 +35,31 @@ fi
 for prompt; do :; done
 
 # An effort or model the caller chose.
-effort= model= previous=
+effort= model= tier= previous=
 for arg; do
     case $previous in
         -c | --config)
             case $arg in
                 model_reasoning_effort=*) effort=${arg#*=} ;;
                 model=*) model=${arg#*=} ;;
+                service_tier=*) tier=${arg#*=} ;;
             esac ;;
         -m | --model) model=$arg ;;
     esac
     case $arg in
         --config=model_reasoning_effort=* | -cmodel_reasoning_effort=*) effort=${arg#*model_reasoning_effort=} ;;
+        --config=service_tier=* | -cservice_tier=*) tier=${arg#*service_tier=} ;;
         --model=*) model=${arg#--model=} ;;
     esac
     previous=$arg
 done
 effort=$(printf '%s' "$effort" | tr -d "\"' ")
 model=$(printf '%s' "${model:-codex}" | tr -d "\"' ")
+tier=$(printf '%s' "$tier" | tr -d "\"' ")
+if [ -z "$tier" ]; then
+    tier=default
+    set -- -c 'service_tier="default"' "$@"
+fi
 
 if ! command -v codex >/dev/null 2>&1; then
     echo "exec-auto: codex is not on PATH." >&2
@@ -140,15 +150,21 @@ approve() {
     return 1
 }
 
+case $tier in
+    default) speed=standard ;;
+    priority) speed=FAST ;;
+    *) speed=$tier ;;
+esac
+
 if [ "${MULTIMODEL_APPROVE:-}" != yes ]; then
     why=
-    if ! approve "Claude wants to run Codex ($effort): $task"; then
+    if ! approve "Claude wants to run Codex ($effort, $speed speed): $task"; then
         echo "exec-auto: Codex run not approved: $why. Nothing was sent to Codex." >&2
         exit 3
     fi
 fi
 
-echo "exec-auto: effort=$effort" >&2
+echo "exec-auto: effort=$effort speed=$speed" >&2
 if [ ! -x "$status" ]; then
     echo "exec-auto: $status is missing, so the banners will not show this run." >&2
     exec codex exec "$@"
