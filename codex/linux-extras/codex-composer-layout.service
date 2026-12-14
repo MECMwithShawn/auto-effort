@@ -2,7 +2,10 @@
 Description=Locate the foreground Codex composer and match its chat title
 PartOf=graphical-session.target
 [Service]
+# At login the user manager may not have imported DISPLAY and XAUTHORITY yet.
+ExecStartPre=/usr/bin/xprop -root _NET_ACTIVE_WINDOW
 ExecStart=/usr/bin/python3 %h/.local/share/codex-green-banner/layout.py
 Restart=on-failure
+RestartSec=5
 [Install]
 WantedBy=graphical-session.target

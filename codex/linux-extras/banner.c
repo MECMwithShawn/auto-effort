@@ -146,7 +146,11 @@ int main(void) {
                     cairo_t *cr=cairo_create(sf);
                     cairo_set_source_rgb(cr,.16,.17,.18);cairo_paint(cr);
                     cairo_set_source_rgb(cr,.88,.89,.90);cairo_set_font_size(cr,11);
-                    char label[48]; snprintf(label,sizeof(label),"Auto effort: %s",strcmp(effort,"pending")?effort:"—");
+                    char label[48];
+                    if (!strncmp(effort,"native-",7))
+                        snprintf(label,sizeof(label),"Effort: %s",effort+7);
+                    else
+                        snprintf(label,sizeof(label),"Auto effort: %s",strcmp(effort,"pending")?effort:"—");
                     cairo_move_to(cr,8,12);cairo_show_text(cr,label);cairo_destroy(cr);cairo_surface_destroy(sf);
                 } else { if(b->badge) XUnmapWindow(d,b->badge); XUnmapWindow(d,b->window); continue; }
                 b->width=width;

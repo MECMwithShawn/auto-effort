@@ -2,6 +2,7 @@
   "codexAppBrand": "chatgpt",
   "codexBuildFlavor": "prod",
   "builds": [
+    { "version": "26.1209.41427", "cliVersion": "0.177.4", "patchFree": true },
     { "version": "26.1209.22210", "cliVersion": "0.177.1", "patchFree": true },
     { "version": "26.1209.21633", "cliVersion": "0.177.0-alpha.2.1", "patchFree": true },
     { "version": "26.1204.51411", "cliVersion": "0.176.0-alpha.10", "patchFree": true },

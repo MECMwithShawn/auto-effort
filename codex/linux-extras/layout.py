@@ -1,5 +1,6 @@
 """Find the foreground Desktop composer, using local pixels only."""
-import io,json,os,re,struct,subprocess,time
+import io,json,os,re,sqlite3,subprocess,time
+from contextlib import closing
 from pathlib import Path
 from PIL import Image,ImageChops,ImageFilter
 
@@ -43,26 +44,45 @@ def thread_effort(im):
     for line in (Path.home()/'.codex/session_index.jsonl').read_text().splitlines():
         rec=json.loads(line); index[rec['id']]=norm(rec['thread_name'])
     directory = Path(os.environ['XDG_RUNTIME_DIR']) / 'codex-desktop-auto-effort'
-    return matching_effort(names, index, directory)
+    return matching_effort(names, index, directory, Path.home()/'.codex/state_5.sqlite')
 
 
-def matching_effort(names, index, directory):
-    titles = (names & set(index.values())) - {''}
+LEVELS = {'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'ultra'}
+
+
+def matching_effort(names, index, directory, database=None):
+    # OCR sometimes merges adjacent words. Require a unique full title.
+    compact = {name.replace(' ', '') for name in names if len(name) >= 12}
+    titles = {title for title in index.values() if title and
+              (title in names or title.replace(' ', '') in compact)}
     if len(titles) != 1:
         return None
-    files = [directory / key for key, title in index.items()
-             if title in titles and re.fullmatch('[0-9a-f-]{36}', key)
-             and (directory / key).is_file()]
+    ids = [key for key, title in index.items()
+           if title in titles and re.fullmatch('[0-9a-f-]{36}', key)]
+    files = [directory / key for key in ids if (directory / key).is_file()]
     if len(files) == 1:
-        return files[0].read_text().strip()
+        level = files[0].read_text().strip()
+        if level in LEVELS:
+            return level
+    if len(ids) != 1 or database is None:
+        return None
+    # A stock Desktop launch has no relay records. Never claim it was routed.
+    try:
+        with closing(sqlite3.connect(database.as_uri() + '?mode=ro', uri=True, timeout=.1)) as db:
+            row = db.execute('SELECT reasoning_effort FROM threads WHERE id = ?', (ids[0],)).fetchone()
+            if row and row[0] in LEVELS:
+                return 'native-' + row[0]
+    except sqlite3.Error:
+        return None
+
 
 if __name__=='__main__':
     state=Path(os.environ['XDG_RUNTIME_DIR'])/'codex-composer-layout'
     while True:
         value=''
         try:
-            w=subprocess.check_output(['xdotool','getactivewindow'],text=True,timeout=2).strip()
-            cl=subprocess.check_output(['xprop','-id',w,'WM_CLASS'],text=True,timeout=2)
+            w=subprocess.run(['xdotool','getactivewindow'],capture_output=True,text=True,timeout=2).stdout.strip()
+            cl=subprocess.run(['xprop','-id',w,'WM_CLASS'],capture_output=True,text=True,timeout=2).stdout if w else ''
             if '"chatgpt"' not in cl.lower():
                 mapped=subprocess.run(['xdotool','search','--onlyvisible','--class','^chatgpt$'],
                                       capture_output=True,text=True,timeout=2).stdout.split()
