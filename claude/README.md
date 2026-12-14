@@ -34,7 +34,8 @@ auto effort: high
 - Shows every decision in the status line beneath the composer
 - `/auto-effort log` lists recent decisions, what decided each, and what the turn cost
 - `/auto-effort off` hands control back to the session's own level
-- Rates the text of a `/goal` like a typed prompt, and labels it `(goal)`
+- Runs a goal step by step with `/auto-goal`, each step at its own level
+- Rates the text of a built-in `/goal` like a typed prompt, and labels it `(goal)`
 - Leaves other slash commands, skills, and subagents on their own settings
 
 ## Requirements
@@ -203,6 +204,39 @@ other requests the plugin asks Haiku to rate the first 4,000 characters. If the
 rating fails or takes more than five seconds, the rules and the default level
 decide. The rules can raise the model's rating, never lower it.
 
+## Goals with a level per step
+
+Claude Code takes a new effort level only when a prompt starts a turn, so the
+built-in `/goal` runs at one level from start to end. `/auto-goal` runs the
+goal as a chain of prompts instead:
+
+```text
+/auto-goal Make the test suite pass and update the changelog
+```
+
+1. A small model (`haiku`) reads the goal and names the first step and its
+   level.
+2. The plugin submits that step as a prompt. The label reads
+   `auto goal step 1/12 · auto effort: low`.
+3. When the step's turn ends, the small model reads Claude's report and
+   either names the next step and its level, or says the goal is met.
+
+`/auto-goal` alone shows the goal and its step. `/auto-goal stop` ends it;
+the running step finishes. The goal also ends when you interrupt a step, when
+a step fails, or after 12 steps (`GOAL_MAX_STEPS` in `hooks/register.ts`).
+
+Things to know:
+
+- The small model decides when the goal is met, from Claude's own report of
+  each step. It can stop early or ask for a step that was not needed. Check
+  the result as you would any other work.
+- Each step adds one small model call.
+- Each step appears in the chat as a message sent by the plugin, not as
+  something you typed.
+- A prompt you type while a goal runs is rated as usual, and the goal goes on
+  after its turn.
+- The goal lives in memory: it does not survive closing the session.
+
 ## Configuration
 
 The settings are constants at the top of [`hooks/register.ts`](hooks/register.ts):
@@ -233,10 +267,10 @@ medium, and the status line adds **(follow-up)**.
   when a build starts or a command fails: Claude Code does not send a changed
   level on later requests of the same turn on models that take effort per
   message. The status line then reads `(next prompt one step higher)`.
-- A goal gets one level, chosen from its text when you set it, and keeps it
-  until the goal ends. The plugin does not pick a new level for each step of
-  a goal, and it never goes above `high`: for a goal you want at a higher
-  level, run `/auto-effort off` first and set the level yourself.
+- A built-in `/goal` gets one level, chosen from its text when you set it,
+  and keeps it until the goal ends. For a level per step, use `/auto-goal`.
+- The plugin never goes above `high`: for a goal you want at a higher level,
+  run `/auto-effort off` first and set the level yourself.
 - The log reports the level the plugin put on each request. A limit set by you
   or your organization can lower it afterwards, and the plugin cannot read
   that final value back for the main conversation.

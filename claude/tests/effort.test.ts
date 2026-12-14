@@ -100,3 +100,95 @@ test('the level rated for a prompt is the effort its request carries', async ($,
   expect(shown.text).toContain('raised after failures); sent high')
   expect(shown.text).toContain('/goal text); sent high')
 })
+
+test('an auto goal runs step by step, each step at the level the planner chose', async ($, on) => {
+  const sent: unknown[] = []
+  const prompts: string[] = []
+  const plans = [
+    { done: false, step: 'Run the test suite and list the failures', effort: 'low' },
+    { done: false, step: 'Find the root cause of the flaky upload test', effort: 'high' },
+    { done: true, step: '', effort: 'low' },
+  ]
+  const toasts: unknown[] = []
+
+  on('ui.status', () => ({ value: undefined }))
+  on('ui.toast', (_, e) => {
+    toasts.push(e)
+
+    return { value: undefined }
+  })
+  on('clock.now', () => ({ value: 0 }))
+  on('model.complete', () => ({
+    value: { isAnswered: true, text: JSON.stringify(plans.shift()), usage: USAGE },
+  }))
+  on('prompt.submit', (_, e) => {
+    prompts.push(e.text)
+
+    return { text: e.text }
+  })
+  on('turn.step', async function* (_, e) {
+    sent.push(e.effort)
+
+    return {
+      turnId: e.turnId,
+      index: e.index,
+      answer: '',
+      toolUses: [],
+      stopReason: 'end_turn',
+      usage: null,
+    }
+  })
+  on('turn.complete', () => ({ text: '' }))
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+
+  const step = async () => {
+    await $.turn.start({ text: prompts.at(-1) ?? '', turnId: 't1' })
+
+    for await (const _ of $.turn.step({ ...STEP })) {
+      // drain
+    }
+
+    return sent.at(-1)
+  }
+
+  const done = (reason: 'answer' | 'aborted' = 'answer') =>
+    $.turn.complete({
+      answer: 'Report of the step.',
+      durationMs: 1,
+      isAborted: reason === 'aborted',
+      turnId: 't1',
+      reason,
+    })
+
+  const started = await $.command.run({
+    command: 'auto-goal',
+    args: 'Make the test suite pass',
+    origin: { kind: 'composer' },
+  })
+  await new Promise(resolve => setTimeout(resolve, 300))
+  expect(started.text).toContain('Auto goal set')
+  expect(prompts.at(-1)).toContain('Step 1: Run the test suite and list the failures')
+  expect(await step()).toBe('low')
+
+  await done()
+  expect(prompts.at(-1)).toContain('Step 2: Find the root cause of the flaky upload test')
+  expect(await step()).toBe('high')
+
+  // The planner says the goal is met: no further prompt.
+  const before = prompts.length
+  await done()
+  expect(prompts.length).toBe(before)
+  expect((await $.command.run({ command: 'auto-goal', args: '' })).text).toContain('No auto goal')
+
+  // An interrupted step ends the goal.
+  plans.push({ done: false, step: 'Write the changelog entry', effort: 'medium' })
+  await $.command.run({ command: 'auto-goal', args: 'Ship the release notes' })
+  await new Promise(resolve => setTimeout(resolve, 300))
+  expect(await step()).toBe('medium')
+  await done('aborted')
+  expect(prompts.length).toBe(before + 1)
+  expect((await $.command.run({ command: 'auto-goal', args: '' })).text).toContain('No auto goal')
+
+  const shown = await $.command.run({ command: 'auto-effort', args: 'log' })
+  expect(shown.text).toContain('picked high (auto goal planner (haiku)); sent high')
+})
