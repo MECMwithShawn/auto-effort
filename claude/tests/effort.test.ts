@@ -83,6 +83,17 @@ test('the level rated for a prompt is the effort its request carries', async ($,
   expect(await step()).toBe('medium')
   await $.prompt.submit({ text: 'Now also package the fonts folder in that script' })
   expect(await step()).toBe('high')
+  // A report that earlier work is wrong is never low, whatever the model says.
+  rating = 'low'
+  await $.prompt.submit({ text: 'video 1 4:15 you didnt highlight the 6 files like you typically do' })
+  expect(await step()).toBe('medium')
+
+  // Work set off by a finished background task does not stay on low.
+  await $.prompt.submit({ text: 'what is a symlink?' })
+  expect(await step()).toBe('low')
+  await $.prompt.submit({ text: '<task-notification>done</task-notification>', isMeta: true })
+  expect(await step()).toBe('medium')
+
   // A /goal is rated on its text; other slash commands are left alone.
   rating = 'high'
   await $.prompt.submit({

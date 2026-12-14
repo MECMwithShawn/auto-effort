@@ -197,6 +197,8 @@ Resume automatic selection:
 | Root-cause hunt, concurrency, security, architecture, a fix that failed | `high` |
 | Short follow-up such as "ok, do it" | Same as the turn before, at least `medium` |
 | `/goal` followed by a description of the work | Rated on that description; one level for the whole goal |
+| A report that earlier work is wrong or missing ("you didn't…", "it's not showing") | At least medium |
+| A finished background task or timer continues the work | Keeps the level, at least medium |
 | Two failed Bash tool calls in one turn | The next prompt starts one step higher; the running turn keeps its level |
 
 Obvious quick questions are decided by local rules with no model call. For
