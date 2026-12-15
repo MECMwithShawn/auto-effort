@@ -88,6 +88,29 @@ test('the level rated for a prompt is the effort its request carries', async ($,
   await $.prompt.submit({ text: 'video 1 4:15 you didnt highlight the 6 files like you typically do' })
   expect(await step()).toBe('medium')
 
+  // A short message that sets off or carries on work is never low.
+  for (const text of [
+    'dragged it in, make sure its private so i can review it once uploaded',
+    'add the acronym listening check to the kit',
+    'ugh, 1:28 he said deisa instead of "DISA" DISS-uh',
+    'make private, lets fix it before it gets views',
+    'signed in',
+    'its in',
+    'both',
+    '1-3 all those sounds good',
+  ]) {
+    await $.prompt.submit({ text })
+    expect(await step()).toBe('medium')
+  }
+
+  // Small talk stays low.
+  await $.prompt.submit({ text: 'lol nice, thanks!' })
+  expect(await step()).toBe('low')
+
+  // A question holding a work word is still rated as a question.
+  await $.prompt.submit({ text: 'whats the command to update all packages' })
+  expect(await step()).toBe('low')
+
   // Work set off by a finished background task does not stay on low.
   await $.prompt.submit({ text: 'what is a symlink?' })
   expect(await step()).toBe('low')

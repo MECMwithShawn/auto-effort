@@ -1,6 +1,6 @@
 {
   "name": "auto-effort",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Picks the reasoning effort (low, medium or high) for each prompt from how hard the task looks, and raises it after failed attempts",
   "author": {
     "name": "MECMwithShawn",
