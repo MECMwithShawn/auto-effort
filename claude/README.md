@@ -288,3 +288,24 @@ medium, and the status line adds **(follow-up)**.
 ```sh
 claude plugin uninstall auto-effort
 ```
+
+## Turn it off completely
+
+`/auto-effort off` covers one chat, until that chat restarts. If the label or
+`/auto-effort` still shows up after you removed the plugin, another copy is
+loading. A copy can come from four places; check each one:
+
+| Where the copy comes from | How to check | How to turn it off |
+| --- | --- | --- |
+| Installed from this repo | `claude plugin list` shows `auto-effort@auto-effort` | `claude plugin uninstall auto-effort@auto-effort` |
+| Local folder | `CLAUDE_CODE_PLUGIN_DIRS` under `env` in `~/.claude/settings.json` names an `auto-effort` folder; `claude plugin list` shows `auto-effort@inline` | Take that folder out of the value |
+| Synced from claude.ai | `claude plugin list` shows `auto-effort@synced` | `claude plugin disable auto-effort@synced` |
+| Uploaded to your claude.ai account | The Claude desktop app's plugin settings list it under **My Uploads** | Turn it off or remove it there |
+
+The desktop app keeps its own list for uploaded plugins. Disabling the synced
+copy in Claude Code does not change that list, so the app can still load the
+uploaded copy into its chats.
+
+Only one copy loads at a time, so removing one can let an older one take over.
+Check all four, then fully quit and reopen Claude. To confirm, open a new chat
+and type `/auto-effort`: the command should no longer exist.

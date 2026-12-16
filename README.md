@@ -108,7 +108,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\claude\windows\install
 
 The installer sets up Auto Effort and Window Badge for your user account and pins Claude to the taskbar. Fully quit and reopen Claude. Start a session in the **Code** tab or the Claude Code terminal and run `/auto-effort` to check its status. [Windows setup and checks](claude/README.md#install-on-windows)
 
-**Remove:** run `claude plugin uninstall auto-effort@auto-effort`, then right-click Claude on the taskbar and choose **Unpin from taskbar** if you no longer want the pin. [Details](claude/README.md#remove)
+**Remove:** run `claude plugin uninstall auto-effort@auto-effort`, then right-click Claude on the taskbar and choose **Unpin from taskbar** if you no longer want the pin. [Details](claude/README.md#remove). Still loading? [Turn it off completely](claude/README.md#turn-it-off-completely)
 
 ### Codex CLI on Windows
 
@@ -156,7 +156,7 @@ This installs Auto Effort with its Window Badge dependency. Open a fresh Claude 
 
 ![Claude Code effort indicator](claude/screenshot.png)
 
-**Remove:** run `claude plugin uninstall auto-effort@auto-effort`. [Details](claude/README.md#remove)
+**Remove:** run `claude plugin uninstall auto-effort@auto-effort`. [Details](claude/README.md#remove). Still loading? [Turn it off completely](claude/README.md#turn-it-off-completely)
 
 ## Companion: Window Badge
 
